@@ -19,52 +19,65 @@
 package org.apache.cxf.fediz.core.samlsso;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.SequenceInputStream;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
 public final class CompressionUtils {
+
+    /**
+     * The default maximum size in bytes of an inflated token (1 MB).
+     */
+    public static final int DEFAULT_MAX_INFLATED_SIZE = 1024 * 1024;
+
     private CompressionUtils() {
 
     }
+
     public static InputStream inflate(byte[] deflatedToken)
         throws DataFormatException {
         return inflate(deflatedToken, true);
     }
+
     public static InputStream inflate(byte[] deflatedToken, boolean nowrap)
         throws DataFormatException {
+        return inflate(deflatedToken, nowrap, DEFAULT_MAX_INFLATED_SIZE);
+    }
+
+    /**
+     * Inflate the given token, failing with a DataFormatException if the inflated
+     * size would exceed maxInflatedSize bytes.
+     */
+    public static InputStream inflate(byte[] deflatedToken, boolean nowrap, int maxInflatedSize)
+        throws DataFormatException {
         Inflater inflater = new Inflater(nowrap);
-        inflater.setInput(deflatedToken);
+        try {
+            inflater.setInput(deflatedToken);
 
-        byte[] input = new byte[deflatedToken.length * 2];
-        int inflatedLen = 0;
-        int inputLen = 0;
-        byte[] inflatedToken = input;
-        while (!inflater.finished()) {
-            inputLen = inflater.inflate(input);
-            if (!inflater.finished()) {
-
-                if (inputLen == 0) {
-                    if (inflater.needsInput()) {
-                        throw new DataFormatException("Inflater can not inflate all the token bytes");
-                    } else {
+            ByteArrayOutputStream inflated = new ByteArrayOutputStream(
+                Math.min(Math.max(deflatedToken.length * 2, 64), maxInflatedSize));
+            byte[] buffer = new byte[4096];
+            while (!inflater.finished()) {
+                int len = inflater.inflate(buffer);
+                if (len == 0) {
+                    if (inflater.finished()) {
                         break;
                     }
+                    // Truncated input, or a preset dictionary is required
+                    throw new DataFormatException("Inflater can not inflate all the token bytes");
                 }
-
-                inflatedToken = new byte[input.length + inflatedLen];
-                System.arraycopy(input, 0, inflatedToken, inflatedLen, inputLen);
-                inflatedLen += inputLen;
+                if (inflated.size() + len > maxInflatedSize) {
+                    throw new DataFormatException("Inflated token exceeds the maximum allowed size of "
+                                                  + maxInflatedSize + " bytes");
+                }
+                inflated.write(buffer, 0, len);
             }
+            return new ByteArrayInputStream(inflated.toByteArray());
+        } finally {
+            inflater.end();
         }
-        InputStream is = new ByteArrayInputStream(input, 0, inputLen);
-        if (inflatedToken != input) {
-            is = new SequenceInputStream(new ByteArrayInputStream(inflatedToken, 0, inflatedLen),
-                                         is);
-        }
-        return is;
     }
 
     public static byte[] deflate(byte[] tokenBytes) {
