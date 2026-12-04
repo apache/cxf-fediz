@@ -89,12 +89,14 @@ public final class SignatureUtils {
         X509Certificate cert = issuerCerts[0];
 */
         final String signatureMethod;
+        String digestMethod = DigestMethod.SHA1;
         if ("SHA1withDSA".equals(cert.getSigAlgName())) {
             signatureMethod = SignatureMethod.DSA_SHA1;
         } else if ("SHA1withRSA".equals(cert.getSigAlgName())) {
             signatureMethod = SignatureMethod.RSA_SHA1;
         } else if ("SHA256withRSA".equals(cert.getSigAlgName())) {
-            signatureMethod = SignatureMethod.RSA_SHA1;
+            signatureMethod = SignatureMethod.RSA_SHA256;
+            digestMethod = DigestMethod.SHA256;
         } else {
             LOG.error("Unsupported signature method: " + cert.getSigAlgName());
             throw new RuntimeException("Unsupported signature method: " + cert.getSigAlgName());
@@ -107,11 +109,11 @@ public final class SignatureUtils {
 
         // Create a Reference to the enveloped document (in this case,
         // you are signing the whole document, so a URI of "" signifies
-        // that, and also specify the SHA1 digest algorithm and
+        // that, and also specify the digest algorithm and
         // the ENVELOPED Transform.
         Reference ref = XML_SIGNATURE_FACTORY.newReference(
             "#" + referenceID,
-            XML_SIGNATURE_FACTORY.newDigestMethod(DigestMethod.SHA1, null),
+            XML_SIGNATURE_FACTORY.newDigestMethod(digestMethod, null),
             transformList,
             null, null);
 

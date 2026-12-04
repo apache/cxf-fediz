@@ -100,6 +100,12 @@ public class FederationMetaDataTest {
         Assertions.assertNotNull(ki);
         Assertions.assertNotNull(ki.getX509Certificate());
 
+        // The signing cert is SHA256withRSA, so the metadata must be signed with RSA-SHA256 / SHA-256
+        Assertions.assertEquals("http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+            signature.getSignedInfo().getSignatureMethodURI());
+        Assertions.assertEquals("http://www.w3.org/2001/04/xmlenc#sha256",
+            signature.getSignedInfo().item(0).getMessageDigestAlgorithm().getAlgorithmURI());
+
         Assertions.assertTrue(signature.checkSignatureValue(ki.getX509Certificate()));
     }
 
