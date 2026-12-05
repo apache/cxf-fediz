@@ -37,18 +37,22 @@ public class LocalRedirectCreator {
         redirectURL.append(idp.getIdpUrl().toString()).append('?');
 
         String relayState = (String)WebUtils.getAttributeFromFlowScope(context, "RelayState");
-        redirectURL.append("RelayState=").append(relayState).append('&');
+        if (relayState != null) {
+            redirectURL.append("RelayState=").append(URLEncoder.encode(relayState, "UTF-8")).append('&');
+        }
         String samlRequest = (String)WebUtils.getAttributeFromFlowScope(context, "SAMLRequest");
         redirectURL.append("SAMLRequest=").append(URLEncoder.encode(samlRequest, "UTF-8"));
 
         String signature = (String)WebUtils.getAttributeFromFlowScope(context, "Signature");
         if (signature != null) {
-            redirectURL.append('&');
-            redirectURL.append("Signature=").append(URLEncoder.encode(signature, "UTF-8"));
+            String sigAlg = (String)WebUtils.getAttributeFromFlowScope(context, "SigAlg");
+            if (sigAlg != null) {
+                redirectURL.append("&SigAlg=").append(URLEncoder.encode(sigAlg, "UTF-8"));
+            }
+            redirectURL.append("&Signature=").append(URLEncoder.encode(signature, "UTF-8"));
         }
 
         return redirectURL.toString();
     }
-
 
 }
