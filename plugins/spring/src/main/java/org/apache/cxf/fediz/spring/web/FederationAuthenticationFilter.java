@@ -42,6 +42,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.AbstractAuthenticationProcessingFilter;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 
 import static org.apache.cxf.fediz.spring.web.FederationAuthenticationEntryPoint.SAVED_CONTEXT;
 
@@ -53,6 +54,9 @@ public class FederationAuthenticationFilter extends AbstractAuthenticationProces
     public FederationAuthenticationFilter() {
         super("/j_spring_fediz_security_check");
         setAuthenticationFailureHandler(new SimpleUrlAuthenticationFailureHandler());
+        // Change the session id on successful login to prevent session fixation. This can be
+        // overridden via setSessionAuthenticationStrategy.
+        setSessionAuthenticationStrategy(new ChangeSessionIdAuthenticationStrategy());
     }
 
     @Override
