@@ -55,18 +55,6 @@
             </includes>
         </fileSet>
         <fileSet>
-            <directory>../plugins/websphere</directory>
-            <outputDirectory>apache-fediz-${project.version}/plugins/websphere</outputDirectory>
-            <excludes>
-                <exclude>**/build</exclude>
-                <exclude>**/target</exclude>
-                <exclude>**/build/**/*</exclude>
-                <exclude>**/target/**/*</exclude>
-                <exclude>**/interopfest/**</exclude>
-                <exclude>**/.*/**</exclude>
-            </excludes>
-        </fileSet>
-        <fileSet>
             <directory>../services/idp</directory>
             <outputDirectory>apache-fediz-${project.version}/idp/src/idp</outputDirectory>
             <excludes>

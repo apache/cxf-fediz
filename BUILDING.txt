@@ -48,8 +48,6 @@ Source Directory structure
                            Spring Security 4 specific security engine (application managed)
       + spring3          the Spring3 module is the bridge of the core to the
                            Spring Security 3 specific security engine (application managed)
-      + websphere        the IBM Websphere module is the bridge of the core to the
-                           IBM Websphere specific security engine (container managed)
 
  + services              contains the sources of the Identity Provider
       + sts              the STS module contains the configured CXF STS which supports the Federation use cases
