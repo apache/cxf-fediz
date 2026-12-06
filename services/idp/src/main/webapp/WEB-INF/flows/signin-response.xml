@@ -58,7 +58,7 @@ subflow to get a RP token from the STS.
     <action-state id="checkCacheTrustedIdpToken">
         <evaluate expression="idpConfig.findTrustedIdp(flowScope.home_realm).cacheTokens" />
         <transition on="yes" to="requestRpToken">
-            <set name="externalContext.sessionMap[flowScope.home_realm]"
+            <set name="externalContext.sessionMap['fediz.idp.token.' + flowScope.home_realm]"
                     value="flowScope.idpToken" />
         </transition>
         <transition on="no" to="requestRpToken" />

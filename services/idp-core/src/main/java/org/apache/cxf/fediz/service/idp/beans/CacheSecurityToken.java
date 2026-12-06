@@ -18,6 +18,7 @@
  */
 package org.apache.cxf.fediz.service.idp.beans;
 
+import org.apache.cxf.fediz.service.idp.IdpConstants;
 import org.apache.cxf.fediz.service.idp.STSUserDetails;
 import org.apache.cxf.fediz.service.idp.domain.Idp;
 import org.apache.cxf.fediz.service.idp.util.WebUtils;
@@ -48,7 +49,8 @@ public class CacheSecurityToken {
 
         Idp idpConfig = (Idp)WebUtils.getAttributeFromFlowScope(context, IDP_CONFIG);
 
-        WebUtils.putAttributeInExternalContext(context, idpConfig.getRealm(), securityToken);
+        WebUtils.putAttributeInExternalContext(context, IdpConstants.idpTokenSessionKey(idpConfig.getRealm()),
+                                               securityToken);
         LOG.info("Token [IDP_TOKEN=" + securityToken.getId()
                 + "] for realm ["
                 + idpConfig.getRealm() + "] successfully cached.");
