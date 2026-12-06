@@ -18,6 +18,11 @@
  */
 package org.apache.cxf.fediz.service.idp.beans;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
@@ -32,6 +37,7 @@ import org.apache.cxf.fediz.service.idp.samlsso.SAMLAuthnRequest;
 import org.apache.cxf.fediz.service.idp.util.WebUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.webflow.execution.RequestContext;
 
@@ -41,6 +47,9 @@ public class SigninParametersCacheAction {
     public static final String ACTIVE_APPLICATIONS = "realmConfigMap";
 
     private static final Logger LOG = LoggerFactory.getLogger(SigninParametersCacheAction.class);
+
+    @Autowired
+    private EndpointAddressValidator endpointAddressValidator;
 
     public void store(RequestContext context, String protocol) {
         Map<String, Object> signinParams = new HashMap<>();
@@ -141,9 +150,16 @@ public class SigninParametersCacheAction {
 
         Application serviceConfig = idpConfig.findApplication(realm);
         if (serviceConfig != null) {
+            // The application configuration may be shared between requests and users, so it must never be
+            // modified with request data. A guessed endpoint is kept in flow scope and in a session-scoped
+            // copy of the application only.
+            Application sessionConfig = serviceConfig;
             if (serviceConfig.getPassiveRequestorEndpoint() == null) {
                 String url = guessPassiveRequestorURL(context, replyAddress, realm);
-                serviceConfig.setPassiveRequestorEndpoint(url);
+                WebUtils.putAttributeInFlowScope(context,
+                    IdpConstants.GUESSED_PASSIVE_REQUESTOR_ENDPOINT, url);
+                sessionConfig = copyApplication(serviceConfig);
+                sessionConfig.setPassiveRequestorEndpoint(url);
             }
 
             @SuppressWarnings("unchecked")
@@ -157,7 +173,7 @@ public class SigninParametersCacheAction {
             }
 
             if (realmConfigMap.get(realm) == null) {
-                realmConfigMap.put(realm, serviceConfig);
+                realmConfigMap.put(realm, sessionConfig);
             }
         }
     }
@@ -169,6 +185,11 @@ public class SigninParametersCacheAction {
             try {
                 //basic check if the url is correctly formed
                 new URL(url);
+                // only accept a reply address that is allowed for this application
+                if (!endpointAddressValidator.isValidSigninAddress(context, url, realm)) {
+                    LOG.warn("Reply address {} is not a valid endpoint for realm {}", url, realm);
+                    url = null;
+                }
             } catch (Exception e) {
                 url = null;
             }
@@ -183,5 +204,20 @@ public class SigninParametersCacheAction {
             }
         }
         return url;
+    }
+
+    private static Application copyApplication(Application application) {
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+                out.writeObject(application);
+            }
+            try (ObjectInputStream in =
+                new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+                return (Application)in.readObject();
+            }
+        } catch (IOException | ClassNotFoundException e) {
+            throw new IllegalStateException("Unable to copy the application configuration", e);
+        }
     }
 }
