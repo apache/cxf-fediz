@@ -20,6 +20,7 @@ package org.apache.cxf.fediz.service.idp.beans.wsfed;
 
 import java.time.Instant;
 
+import org.apache.cxf.fediz.service.idp.IdpConstants;
 import org.apache.cxf.fediz.service.idp.util.WebUtils;
 import org.apache.cxf.ws.security.tokenstore.SecurityToken;
 import org.slf4j.Logger;
@@ -38,11 +39,12 @@ public class WfreshParser {
     public boolean authenticationRequired(String wfresh, String whr, RequestContext context)
         throws Exception {
 
-        SecurityToken idpToken =
-            (SecurityToken) WebUtils.getAttributeFromExternalContext(context, whr);
-        if (idpToken == null) {
+        Object cached = whr == null ? null
+            : WebUtils.getAttributeFromExternalContext(context, IdpConstants.idpTokenSessionKey(whr));
+        if (!(cached instanceof SecurityToken)) {
             return true;
         }
+        SecurityToken idpToken = (SecurityToken) cached;
 
         if (wfresh == null || wfresh.trim().isEmpty()) {
             return false;

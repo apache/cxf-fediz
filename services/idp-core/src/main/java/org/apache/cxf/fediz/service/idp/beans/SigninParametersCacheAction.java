@@ -70,19 +70,37 @@ public class SigninParametersCacheAction {
             }
         }
 
-        WebUtils.putAttributeInExternalContext(context, uuidKey, signinParams);
+        WebUtils.putAttributeInExternalContext(context,
+            IdpConstants.SIGNIN_PARAMS_SESSION_PREFIX + uuidKey, signinParams);
 
         LOG.debug("SignIn parameters cached: {}", signinParams.toString());
         WebUtils.putAttributeInFlowScope(context, IdpConstants.TRUSTED_IDP_CONTEXT, uuidKey);
         LOG.info("SignIn parameters cached and context set to [" + uuidKey + "].");
     }
 
+    private static boolean isUUID(String value) {
+        try {
+            return UUID.fromString(value).toString().equals(value);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     public void restore(RequestContext context, String contextKey, String protocol) {
 
         if (contextKey != null) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> signinParams =
-                (Map<String, Object>)WebUtils.getAttributeFromExternalContext(context, contextKey);
+            Map<String, Object> signinParams = null;
+            if (isUUID(contextKey)) {
+                Object cached = WebUtils.getAttributeFromExternalContext(context,
+                    IdpConstants.SIGNIN_PARAMS_SESSION_PREFIX + contextKey);
+                if (cached instanceof Map) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> cachedParams = (Map<String, Object>)cached;
+                    signinParams = cachedParams;
+                }
+            } else {
+                LOG.debug("Context [{}] is not a valid signin parameters key", contextKey);
+            }
 
             if (signinParams != null) {
                 LOG.debug("SignIn parameters restored: {}", signinParams.toString());

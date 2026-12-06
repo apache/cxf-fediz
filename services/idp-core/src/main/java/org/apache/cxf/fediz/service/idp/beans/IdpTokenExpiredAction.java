@@ -18,6 +18,7 @@
  */
 package org.apache.cxf.fediz.service.idp.beans;
 
+import org.apache.cxf.fediz.service.idp.IdpConstants;
 import org.apache.cxf.fediz.service.idp.util.WebUtils;
 import org.apache.cxf.ws.security.tokenstore.SecurityToken;
 import org.slf4j.Logger;
@@ -38,11 +39,12 @@ public class IdpTokenExpiredAction {
     public boolean isTokenExpired(String homeRealm, RequestContext context)
         throws Exception {
 
-        SecurityToken idpToken =
-            (SecurityToken) WebUtils.getAttributeFromExternalContext(context, homeRealm);
-        if (idpToken == null) {
+        Object cached = homeRealm == null ? null
+            : WebUtils.getAttributeFromExternalContext(context, IdpConstants.idpTokenSessionKey(homeRealm));
+        if (!(cached instanceof SecurityToken)) {
             return true;
         }
+        SecurityToken idpToken = (SecurityToken) cached;
 
         if (tokenExpirationValidation && idpToken.isExpired()) {
             LOG.info("[IDP_TOKEN=" + idpToken.getId() + "] is expired.");

@@ -58,8 +58,28 @@ public final class IdpConstants {
      */
     public static final String RETURN_ADDRESS = "return_address";
 
+    /**
+     * Prefix of the session attribute names under which the signin parameters are cached while the
+     * user is redirected to a trusted third party IdP. The suffix is a random UUID, which is sent to
+     * the trusted IdP as context (wctx / RelayState / state).
+     */
+    public static final String SIGNIN_PARAMS_SESSION_PREFIX = "fediz.signin.params.";
+
+    /**
+     * Prefix of the session attribute names under which IdP tokens are cached. The suffix is the
+     * (home) realm the token was issued for. NOTE: the webflow definitions (signin-request.xml,
+     * signin-response.xml) use this value as a literal and must be kept in sync.
+     */
+    public static final String IDP_TOKEN_SESSION_PREFIX = "fediz.idp.token.";
 
     private IdpConstants() {
         // complete
+    }
+
+    /**
+     * @return the session attribute name under which the IdP token for the given realm is cached
+     */
+    public static String idpTokenSessionKey(String realm) {
+        return IDP_TOKEN_SESSION_PREFIX + realm;
     }
 }
