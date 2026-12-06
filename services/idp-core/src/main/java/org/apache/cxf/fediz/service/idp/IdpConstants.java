@@ -24,6 +24,13 @@ public final class IdpConstants {
     public static final String IDP_CONFIG = "idpConfig";
 
     /**
+     * A flow-scope key holding the passive requestor endpoint guessed for an application that does not
+     * configure one explicitly. It is scoped to the current flow and never written back into the
+     * application configuration.
+     */
+    public static final String GUESSED_PASSIVE_REQUESTOR_ENDPOINT = "guessed_passive_requestor_endpoint";
+
+    /**
      * A key used to store context/state when communicating with a trusted third party IdP.
      */
     public static final String TRUSTED_IDP_CONTEXT = "trusted_idp_context";

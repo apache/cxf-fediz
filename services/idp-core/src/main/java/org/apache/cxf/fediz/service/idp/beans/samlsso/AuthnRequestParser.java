@@ -219,6 +219,11 @@ public class AuthnRequestParser {
         Application serviceConfig = idpConfig.findApplication(realm);
         if (serviceConfig != null) {
             String racs = serviceConfig.getPassiveRequestorEndpoint();
+            if (racs == null) {
+                // An endpoint guessed earlier in this flow (see SigninParametersCacheAction)
+                racs = (String)WebUtils.getAttributeFromFlowScope(context,
+                    IdpConstants.GUESSED_PASSIVE_REQUESTOR_ENDPOINT);
+            }
             LOG.debug("Attempting to use the configured passive requestor endpoint instead: {}", racs);
             return racs;
         }
