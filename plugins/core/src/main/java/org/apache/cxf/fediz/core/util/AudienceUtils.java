@@ -51,12 +51,9 @@ public final class AudienceUtils {
         if (!validAudience && audience == null) {
             LOG.warn("Token has no AudienceRestriction but a list of audience URIs is configured.");
         } else if (!validAudience) {
-            for (String a : audienceURIs) {
-                if (audience.startsWith(a)) {
-                    validAudience = true;
-                    LOG.debug("Token audience matches with valid URIs.");
-                    break;
-                }
+            if (matchesAudienceURIs(audience, audienceURIs)) {
+                validAudience = true;
+                LOG.debug("Token audience matches with valid URIs.");
             }
 
             if (!validAudience) {
@@ -69,6 +66,25 @@ public final class AudienceUtils {
             }
         }
         return validAudience;
+    }
+
+    /**
+     * Check whether a single audience value matches one of the configured audience URIs.
+     *
+     * @param audience the audience value (must not be null)
+     * @param audienceURIs the configured audience URIs
+     * @return true if the audience matches one of the configured audience URIs
+     */
+    public static boolean matchesAudienceURIs(String audience, List<String> audienceURIs) {
+        if (audience == null || audienceURIs == null) {
+            return false;
+        }
+        for (String a : audienceURIs) {
+            if (a != null && audience.startsWith(a)) {
+                return true;
+            }
+        }
+        return false;
     }
 
 }
