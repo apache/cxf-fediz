@@ -55,7 +55,7 @@ Caller roles:
 | Family | Entry point | Touches outside process | In model? |
 | --- | --- | --- | --- |
 | RP plugin — token processing | `plugins/core` (`saml`, `samlsso`, `processor`, `handler`) | browser-delivered token; IdP cert | **Yes** |
-| RP plugin — container integration | tomcat/jetty/spring/websphere plugins | servlet request/session | **Yes** |
+| RP plugin — container integration | tomcat/jetty/spring/cxf plugins | servlet request/session | **Yes** |
 | IdP service — auth + token issuance | `services/` (IdP), login | network; user store; STS | **Yes** |
 | STS / WS-Trust | STS service | crypto; user store | **Yes** |
 | WS-Fed metadata publish | metadata endpoint | network | **Yes** |
@@ -97,7 +97,7 @@ are `OUT-OF-MODEL` (§3/§5a).
 
 ## §5 Assumptions about the environment
 
-- **Runtime:** JVM web apps in a servlet container (RP plugins integrate with Tomcat/Jetty/Spring/WebSphere)
+- **Runtime:** JVM web apps in a servlet container (RP plugins integrate with Tomcat/Jetty/Spring/CXF)
   and a deployed IdP/STS *(documented)*.
 - **Trust material:** the RP is configured with the IdP's signing certificate(s)/truststore; the IdP/STS hold
   signing keys *(inferred)*.

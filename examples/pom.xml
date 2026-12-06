@@ -41,13 +41,4 @@
         <module>jaxrsCxfPluginWebapp</module>
     </modules>
 	
-	<profiles>
-     <profile>
-       <id>websphere</id>
-       <modules>
-			<module>websphereWebapp</module>
-			<module>websphereWebappEar</module>
-       </modules>
-     </profile>
-   </profiles>
 </project>

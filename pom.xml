@@ -142,37 +142,8 @@
             <releases>
                 <enabled>true</enabled>
             </releases>
-        </repository <repository>
-            <id>wasdev-maven-repo</id>
-            <name>wasdev-maven-repo</name>
-            <url>https://public.dhe.ibm.com/ibmdl/export/pub/software/websphere/wasdev/maven/repository/</url>
-            <snapshots>
-                <enabled>false</enabled>
-            </snapshots>
-            <releases>
-                <enabled>true</enabled>
-            </releases>
-        </repository>
-        -->
+        </repository-->
     </repositories>
-
-    <!--
-    <pluginRepositories>
-        <pluginRepository>
-            <id>Liberty</id>
-            <name>Liberty Repository</name>
-            <url>https://public.dhe.ibm.com/ibmdl/export/pub/software/websphere/wasdev/maven/repository/</url>
-            <layout>default</layout>
-            <snapshots>
-                <enabled>false</enabled>
-            </snapshots>
-            <releases>
-                <enabled>true</enabled>
-            </releases>
-        </pluginRepository>
-
-    </pluginRepositories>
-    -->
 
     <inceptionYear>2011</inceptionYear>
     <mailingLists>
