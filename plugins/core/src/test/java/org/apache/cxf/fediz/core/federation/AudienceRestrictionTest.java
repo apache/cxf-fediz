@@ -22,6 +22,7 @@ package org.apache.cxf.fediz.core.federation;
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
+import java.util.Arrays;
 import java.util.Collections;
 
 import javax.security.auth.callback.CallbackHandler;
@@ -374,6 +375,89 @@ public class AudienceRestrictionTest {
         // Now validate the request
         TestSigninHandler signinHandler = new TestSigninHandler(config);
         Assertions.assertNull(signinHandler.handleRequest(req, resp));
+    }
+
+    @org.junit.jupiter.api.Test
+    public void validateMatchingAudienceNotFirstInRestriction() throws Exception {
+        ConditionsBean cp = new ConditionsBean();
+        AudienceRestrictionBean audienceRestriction = new AudienceRestrictionBean();
+        audienceRestriction.getAudienceURIs().add("https://localhost/otherapp");
+        audienceRestriction.getAudienceURIs().add(TEST_AUDIENCE);
+        cp.setAudienceRestrictions(Collections.singletonList(audienceRestriction));
+
+        Assertions.assertNotNull(processSignin(cp, "AUD1"));
+    }
+
+    @org.junit.jupiter.api.Test
+    public void validateSecondAudienceRestrictionExcludesRP() throws Exception {
+        // Multiple AudienceRestrictions have AND semantics - the second one does not include this RP
+        ConditionsBean cp = new ConditionsBean();
+        AudienceRestrictionBean audienceRestriction1 = new AudienceRestrictionBean();
+        audienceRestriction1.getAudienceURIs().add(TEST_AUDIENCE);
+        AudienceRestrictionBean audienceRestriction2 = new AudienceRestrictionBean();
+        audienceRestriction2.getAudienceURIs().add("https://localhost/otherapp");
+        cp.setAudienceRestrictions(Arrays.asList(audienceRestriction1, audienceRestriction2));
+
+        Assertions.assertNull(processSignin(cp, "AUD1"));
+    }
+
+    @org.junit.jupiter.api.Test
+    public void validateMultipleAudienceRestrictionsIncludingRP() throws Exception {
+        ConditionsBean cp = new ConditionsBean();
+        AudienceRestrictionBean audienceRestriction1 = new AudienceRestrictionBean();
+        audienceRestriction1.getAudienceURIs().add(TEST_AUDIENCE);
+        AudienceRestrictionBean audienceRestriction2 = new AudienceRestrictionBean();
+        audienceRestriction2.getAudienceURIs().add("https://localhost/otherapp");
+        audienceRestriction2.getAudienceURIs().add(TEST_AUDIENCE);
+        cp.setAudienceRestrictions(Arrays.asList(audienceRestriction1, audienceRestriction2));
+
+        Assertions.assertNotNull(processSignin(cp, "AUD1"));
+    }
+
+    @org.junit.jupiter.api.Test
+    public void validateEmptyAudienceRestriction() throws Exception {
+        // An empty AudienceRestriction must not be treated as "no audience restriction"
+        ConditionsBean cp = new ConditionsBean();
+        cp.setAudienceRestrictions(Collections.singletonList(new AudienceRestrictionBean()));
+
+        Assertions.assertNull(processSignin(cp, "AUD1"));
+        Assertions.assertNull(processSignin(cp, "NOAUD"));
+    }
+
+    private Object processSignin(ConditionsBean cp, String contextName) throws Exception {
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_RSTR_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+        callbackHandler.setConditions(cp);
+
+        SAMLCallback samlCallback = new SAMLCallback();
+        SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
+        SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
+        String rstr = createSamlToken(assertion, "mystskey", true);
+
+        configurator = null;
+        FedizContext config = getFederationConfigurator().getFedizContext(contextName);
+
+        HttpServletRequest req = EasyMock.createMock(HttpServletRequest.class);
+        EasyMock.expect(req.getParameter(FederationConstants.PARAM_HOME_REALM)).andReturn(null);
+        EasyMock.expect(req.getRequestURL()).andReturn(new StringBuffer(TEST_REQUEST_URL));
+        EasyMock.expect(req.getContextPath()).andReturn(TEST_REQUEST_URI);
+        EasyMock.expect(req.getMethod()).andReturn("POST");
+        EasyMock.expect(req.getParameter(FederationConstants.PARAM_RESULT)).andReturn(rstr);
+        EasyMock.expect(req.getParameter(FederationConstants.PARAM_ACTION))
+            .andReturn(FederationConstants.ACTION_SIGNIN);
+        EasyMock.expect(req.getParameter("RelayState")).andReturn(null);
+        EasyMock.expect(req.getAttribute("javax.servlet.request.X509Certificate")).andReturn(null);
+        EasyMock.expect(req.getQueryString()).andReturn(null);
+        EasyMock.replay(req);
+
+        HttpServletResponse resp = EasyMock.createMock(HttpServletResponse.class);
+        EasyMock.replay(resp);
+
+        TestSigninHandler signinHandler = new TestSigninHandler(config);
+        return signinHandler.handleRequest(req, resp);
     }
 
     private String createSamlToken(SamlAssertionWrapper assertion, String alias, boolean sign)

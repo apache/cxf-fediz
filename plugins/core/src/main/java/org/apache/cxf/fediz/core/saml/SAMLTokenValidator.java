@@ -51,6 +51,7 @@ import org.apache.cxf.fediz.core.config.TrustedIssuer;
 import org.apache.cxf.fediz.core.exception.ProcessingException;
 import org.apache.cxf.fediz.core.exception.ProcessingException.TYPE;
 import org.apache.cxf.fediz.core.saml.FedizSignatureTrustValidator.TrustType;
+import org.apache.cxf.fediz.core.util.AudienceUtils;
 import org.apache.cxf.fediz.core.util.CertsUtils;
 import org.apache.wss4j.common.crypto.Merlin;
 import org.apache.wss4j.common.ext.WSSecurityException;
@@ -254,10 +255,10 @@ public class SAMLTokenValidator implements TokenValidator {
             List<Claim> claims;
             if (assertion.getSamlVersion().equals(SAMLVersion.VERSION_20)) {
                 claims = parseClaimsInAssertion(assertion.getSaml2());
-                audience = getAudienceRestriction(assertion.getSaml2());
+                audience = getAudienceRestriction(assertion.getSaml2(), config.getAudienceUris());
             } else if (assertion.getSamlVersion().equals(SAMLVersion.VERSION_11)) {
                 claims = parseClaimsInAssertion(assertion.getSaml1());
-                audience = getAudienceRestriction(assertion.getSaml1());
+                audience = getAudienceRestriction(assertion.getSaml1(), config.getAudienceUris());
             } else {
                 claims = Collections.emptyList();
             }
@@ -476,31 +477,122 @@ public class SAMLTokenValidator implements TokenValidator {
     }
 
     protected String getAudienceRestriction(
-            org.opensaml.saml.saml1.core.Assertion assertion) {
-        String audience = null;
-        try {
-            audience = assertion.getConditions()
-                    .getAudienceRestrictionConditions().get(0).getAudiences()
-                    .get(0).getUri();
-        } catch (Exception ex) {
-            LOG.warn("Failed to read audience" + ex.getMessage());
+            org.opensaml.saml.saml1.core.Assertion assertion) throws ProcessingException {
+        return getAudienceRestriction(assertion, Collections.emptyList());
+    }
+
+    /**
+     * Process all AudienceRestrictionConditions of a SAML 1.1 Assertion (multiple conditions have AND
+     * semantics) and return the audience to be checked against the configured audience URIs. Returns null
+     * if the Assertion contains no AudienceRestrictionCondition, and throws a ProcessingException if an
+     * AudienceRestrictionCondition contains no Audience.
+     */
+    protected String getAudienceRestriction(
+            org.opensaml.saml.saml1.core.Assertion assertion, List<String> audienceURIs)
+        throws ProcessingException {
+        if (assertion.getConditions() == null
+            || assertion.getConditions().getAudienceRestrictionConditions() == null
+            || assertion.getConditions().getAudienceRestrictionConditions().isEmpty()) {
+            return null;
         }
-        return audience;
+        List<List<String>> restrictions = new ArrayList<>();
+        for (org.opensaml.saml.saml1.core.AudienceRestrictionCondition restriction
+            : assertion.getConditions().getAudienceRestrictionConditions()) {
+            List<String> audiences = new ArrayList<>();
+            if (restriction != null && restriction.getAudiences() != null) {
+                for (org.opensaml.saml.saml1.core.Audience audience : restriction.getAudiences()) {
+                    audiences.add(audience == null ? null : audience.getUri());
+                }
+            }
+            restrictions.add(audiences);
+        }
+        return processAudienceRestrictions(restrictions, audienceURIs);
     }
 
     protected String getAudienceRestriction(
-            org.opensaml.saml.saml2.core.Assertion assertion) {
-        String audience = null;
-        try {
-            audience = assertion.getConditions().getAudienceRestrictions()
-                    .get(0).getAudiences().get(0).getAudienceURI();
-        } catch (Exception ex) {
-            LOG.warn("Failed to read audience" + ex.getMessage());
-        }
-        return audience;
-
+            org.opensaml.saml.saml2.core.Assertion assertion) throws ProcessingException {
+        return getAudienceRestriction(assertion, Collections.emptyList());
     }
 
+    /**
+     * Process all AudienceRestrictions of a SAML 2.0 Assertion (multiple restrictions have AND semantics)
+     * and return the audience to be checked against the configured audience URIs. Returns null if the
+     * Assertion contains no AudienceRestriction, and throws a ProcessingException if an AudienceRestriction
+     * contains no Audience.
+     */
+    protected String getAudienceRestriction(
+            org.opensaml.saml.saml2.core.Assertion assertion, List<String> audienceURIs)
+        throws ProcessingException {
+        if (assertion.getConditions() == null
+            || assertion.getConditions().getAudienceRestrictions() == null
+            || assertion.getConditions().getAudienceRestrictions().isEmpty()) {
+            return null;
+        }
+        List<List<String>> restrictions = new ArrayList<>();
+        for (org.opensaml.saml.saml2.core.AudienceRestriction restriction
+            : assertion.getConditions().getAudienceRestrictions()) {
+            List<String> audiences = new ArrayList<>();
+            if (restriction != null && restriction.getAudiences() != null) {
+                for (org.opensaml.saml.saml2.core.Audience audience : restriction.getAudiences()) {
+                    audiences.add(audience == null ? null : audience.getAudienceURI());
+                }
+            }
+            restrictions.add(audiences);
+        }
+        return processAudienceRestrictions(restrictions, audienceURIs);
+    }
+
+    /**
+     * Select the audience to report for the given AudienceRestrictions. The reported audience is checked by the
+     * plugins against the configured audience URIs (see AudienceUtils), so it is chosen such that this check
+     * accepts the token only if every AudienceRestriction (AND semantics) contains a matching Audience:
+     * <ul>
+     * <li>An AudienceRestriction without any (non-empty) Audience is rejected</li>
+     * <li>If no audience URIs are configured, the first Audience is returned (which the plugins reject)</li>
+     * <li>If every AudienceRestriction contains an Audience matching a configured audience URI, the first
+     * matching Audience is returned</li>
+     * <li>Otherwise the first Audience of the first AudienceRestriction without a matching Audience is
+     * returned, so that the audience check in the plugins fails</li>
+     * </ul>
+     */
+    private static String processAudienceRestrictions(List<List<String>> restrictions,
+                                                      List<String> audienceURIs) throws ProcessingException {
+        for (List<String> audiences : restrictions) {
+            if (audiences.isEmpty()) {
+                LOG.warn("Token contains an AudienceRestriction without an Audience");
+                throw new ProcessingException(TYPE.TOKEN_INVALID);
+            }
+            for (String audience : audiences) {
+                if (audience == null || audience.trim().isEmpty()) {
+                    LOG.warn("Token contains an AudienceRestriction with an empty Audience");
+                    throw new ProcessingException(TYPE.TOKEN_INVALID);
+                }
+            }
+        }
+
+        if (audienceURIs == null || audienceURIs.isEmpty()) {
+            return restrictions.get(0).get(0);
+        }
+
+        String result = null;
+        for (List<String> audiences : restrictions) {
+            String match = null;
+            for (String audience : audiences) {
+                if (AudienceUtils.matchesAudienceURIs(audience, audienceURIs)) {
+                    match = audience;
+                    break;
+                }
+            }
+            if (match == null) {
+                LOG.warn("Token AudienceRestriction {} doesn't match with specified list of URIs", audiences);
+                return audiences.get(0);
+            }
+            if (result == null) {
+                result = match;
+            }
+        }
+        return result;
+    }
 
     private Instant getExpires(SamlAssertionWrapper assertion) {
         final DateTime validTill;
