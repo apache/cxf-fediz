@@ -264,7 +264,19 @@ public class ClientRegistrationService {
         checkSecurityContext();
 
         if (dataProvider instanceof AuthorizationCodeDataProvider) {
-            ((AuthorizationCodeDataProvider)dataProvider).removeCodeGrant(code);
+            Client c = getRegisteredClient(id);
+            if (c == null) {
+                throw new InvalidRegistrationException("The client id is invalid");
+            }
+            // Only remove the code grant if it was issued to this client for the current user
+            AuthorizationCodeDataProvider codeDataProvider = (AuthorizationCodeDataProvider)dataProvider;
+            UserSubject subject = new OidcUserSubject(getUserName());
+            for (ServerAuthorizationCodeGrant codeGrant : codeDataProvider.getCodeGrants(c, subject)) {
+                if (codeGrant.getCode() != null && codeGrant.getCode().equals(code)) {
+                    codeDataProvider.removeCodeGrant(code);
+                    break;
+                }
+            }
             return getClientCodeGrants(id);
         }
         return null;
