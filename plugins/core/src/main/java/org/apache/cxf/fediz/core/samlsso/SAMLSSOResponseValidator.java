@@ -18,6 +18,8 @@
  */
 package org.apache.cxf.fediz.core.samlsso;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.Instant;
 import java.util.List;
 
@@ -160,7 +162,7 @@ public class SAMLSSOResponseValidator {
         }
 
         // Issuer value must match (be contained in) Issuer IDP
-        if (enforceKnownIssuer && issuerIDP != null && !issuerIDP.startsWith(issuer.getValue())) {
+        if (enforceKnownIssuer && issuerIDP != null && !isKnownIssuer(issuer.getValue(), issuerIDP)) {
             LOG.debug("Issuer value: " + issuer.getValue() + " does not match issuer IDP: "
                 + issuerIDP);
             throw new WSSecurityException(WSSecurityException.ErrorCode.FAILURE, "invalidSAMLsecurity");
@@ -173,6 +175,41 @@ public class SAMLSSOResponseValidator {
                 + SAML2Constants.NAMEID_FORMAT_ENTITY);
             throw new WSSecurityException(WSSecurityException.ErrorCode.FAILURE, "invalidSAMLsecurity");
         }
+    }
+
+    /**
+     * Check that the Issuer value matches the IdP service address the request was sent to. The Issuer must
+     * either be equal to the IdP address, or be an absolute URL (with a host) that is a prefix of the IdP
+     * address ending at a path boundary, e.g. "https://idp.example.com/fediz-idp" for an IdP address of
+     * "https://idp.example.com/fediz-idp/saml/up". Values such as "https://" or "https://idp.example.com/fed"
+     * are rejected.
+     */
+    static boolean isKnownIssuer(String issuerValue, String issuerIDP) {
+        if (issuerValue == null || issuerValue.isEmpty() || issuerIDP == null) {
+            return false;
+        }
+        if (issuerValue.equals(issuerIDP)) {
+            return true;
+        }
+        if (!issuerIDP.startsWith(issuerValue)) {
+            return false;
+        }
+
+        final URI issuerURI;
+        try {
+            issuerURI = new URI(issuerValue);
+        } catch (URISyntaxException ex) {
+            return false;
+        }
+        if (!issuerURI.isAbsolute() || issuerURI.getHost() == null || issuerURI.getHost().isEmpty()) {
+            return false;
+        }
+
+        if (issuerValue.endsWith("/")) {
+            return true;
+        }
+        char next = issuerIDP.charAt(issuerValue.length());
+        return next == '/' || next == '?' || next == '#';
     }
 
     /**

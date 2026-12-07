@@ -48,6 +48,14 @@
         <xs:attribute name="name" type="xs:string" use="optional" />
         <xs:attribute name="certificateValidation" type="validationType" use="optional" />
         <xs:attribute name="subject" type="xs:string" use="optional" />
+        <xs:attribute name="assertionIssuer" type="xs:string" use="optional">
+            <xs:annotation>
+                <xs:documentation>If set, this trusted issuer only vouches for SAML assertions whose Issuer
+                    value is exactly equal to this value. If not set, the Issuer value of the assertion is not
+                    checked against this trusted issuer.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
     </xs:complexType>
 
     <xs:element name="certificateStores">

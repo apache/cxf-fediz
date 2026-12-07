@@ -193,6 +193,14 @@ public class SAMLTokenValidator implements TokenValidator {
            
                 List<TrustedIssuer> trustedIssuers = config.getTrustedIssuers();
                 for (TrustedIssuer ti : trustedIssuers) {
+                    // If configured, the trusted issuer only vouches for assertions with a matching Issuer
+                    String expectedIssuer = ti.getAssertionIssuer();
+                    if (expectedIssuer != null && !expectedIssuer.equals(assertionIssuer)) {
+                        LOG.debug("Issuer '{}' doesn't match the assertionIssuer '{}' of trusted issuer '{}'",
+                                  assertionIssuer, expectedIssuer, ti.getName());
+                        continue;
+                    }
+
                     Pattern subjectConstraint = ti.getCompiledSubject();
                     List<Pattern> subjectConstraints = new ArrayList<>(1);
                     if (subjectConstraint != null) {

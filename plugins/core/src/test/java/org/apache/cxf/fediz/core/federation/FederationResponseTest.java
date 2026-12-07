@@ -50,6 +50,7 @@ import org.apache.cxf.fediz.core.TokenValidator;
 import org.apache.cxf.fediz.core.config.FedizConfigurator;
 import org.apache.cxf.fediz.core.config.FedizContext;
 import org.apache.cxf.fediz.core.config.Protocol;
+import org.apache.cxf.fediz.core.config.TrustedIssuer;
 import org.apache.cxf.fediz.core.config.jaxb.AudienceUris;
 import org.apache.cxf.fediz.core.config.jaxb.CertificateStores;
 import org.apache.cxf.fediz.core.config.jaxb.ContextConfig;
@@ -1211,6 +1212,66 @@ public class FederationResponseTest {
         Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
         Assertions.assertEquals(TEST_RSTR_ISSUER, wfRes.getIssuer(), "Issuer wrong");
         Assertions.assertEquals(2, wfRes.getRoles().size());
+    }
+
+    /**
+     * Validate SAML 2 token where the trusted issuers are bound to the assertion Issuer
+     */
+    @org.junit.jupiter.api.Test
+    public void validateSAML2TokenMatchingAssertionIssuer() throws Exception {
+        configurator = null;
+        FedizContext config = getFederationConfigurator().getFedizContext("ROOT");
+        for (TrustedIssuer ti : config.getTrustedIssuers()) {
+            ti.setAssertionIssuer(TEST_RSTR_ISSUER);
+        }
+
+        FedizResponse wfRes = new FederationProcessorImpl().processRequest(createAssertionIssuerRequest(), config);
+        Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+        Assertions.assertEquals(TEST_RSTR_ISSUER, wfRes.getIssuer(), "Issuer wrong");
+        configurator = null;
+    }
+
+    /**
+     * Validate SAML 2 token where the assertion Issuer does not match the issuer bound to the trusted issuers
+     */
+    @org.junit.jupiter.api.Test
+    public void validateSAML2TokenNonMatchingAssertionIssuer() throws Exception {
+        configurator = null;
+        FedizContext config = getFederationConfigurator().getFedizContext("ROOT");
+        for (TrustedIssuer ti : config.getTrustedIssuers()) {
+            ti.setAssertionIssuer("https://other-idp.example.com");
+        }
+
+        try {
+            new FederationProcessorImpl().processRequest(createAssertionIssuerRequest(), config);
+            fail("Failure expected on an Issuer not bound to the trusted issuer");
+        } catch (ProcessingException ex) {
+            Assertions.assertEquals(TYPE.ISSUER_NOT_TRUSTED, ex.getType());
+        } finally {
+            configurator = null;
+        }
+    }
+
+    private FedizRequest createAssertionIssuerRequest() throws Exception {
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_RSTR_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+        ConditionsBean cp = new ConditionsBean();
+        AudienceRestrictionBean audienceRestriction = new AudienceRestrictionBean();
+        audienceRestriction.getAudienceURIs().add(TEST_AUDIENCE);
+        cp.setAudienceRestrictions(Collections.singletonList(audienceRestriction));
+        callbackHandler.setConditions(cp);
+
+        SAMLCallback samlCallback = new SAMLCallback();
+        SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
+        SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
+
+        FedizRequest wfReq = new FedizRequest();
+        wfReq.setAction(FederationConstants.ACTION_SIGNIN);
+        wfReq.setResponseToken(createSamlToken(assertion, "mystskey", true));
+        return wfReq;
     }
 
     /**
