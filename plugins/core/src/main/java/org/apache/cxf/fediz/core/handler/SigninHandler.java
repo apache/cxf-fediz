@@ -107,16 +107,29 @@ public class SigninHandler<T> implements RequestHandler<T> {
         federationRequest.setAction(wa);
         federationRequest.setResponseToken(responseToken);
 
+        String state = null;
         if (fedizContext.getProtocol() instanceof SAMLProtocol) {
-            String relayState = req.getParameter("RelayState");
-            federationRequest.setState(relayState);
-            if (relayState != null) {
-                HttpSession session = req.getSession();
-                federationRequest.setRequestState((RequestState)
-                     session.getAttribute(FederationConstants.SESSION_SAVED_REQUEST_STATE_PREFIX + relayState));
-                session.removeAttribute(FederationConstants.SESSION_SAVED_REQUEST_STATE_PREFIX + relayState);
+            state = req.getParameter(SAMLSSOConstants.RELAY_STATE);
+        } else if (fedizContext.getProtocol() instanceof FederationProtocol) {
+            state = req.getParameter(FederationConstants.PARAM_CONTEXT);
+        }
+        federationRequest.setState(state);
+
+        RequestState requestState = null;
+        if (state != null) {
+            HttpSession session = req.getSession(false);
+            if (session != null) {
+                String key = FederationConstants.SESSION_SAVED_REQUEST_STATE_PREFIX + state;
+                requestState = (RequestState)session.getAttribute(key);
+                session.removeAttribute(key);
             }
         }
+        // The received wctx/RelayState must correspond to a sign-in request initiated from this session
+        if (requestState == null && fedizContext.isRequestStateValidation()) {
+            LOG.warn("The received wctx/RelayState parameter does not match a saved request state");
+            throw new ProcessingException(ProcessingException.TYPE.INVALID_REQUEST);
+        }
+        federationRequest.setRequestState(requestState);
         federationRequest.setRequest(req);
         federationRequest.setCerts((X509Certificate[])req.getAttribute("javax.servlet.request.X509Certificate"));
 

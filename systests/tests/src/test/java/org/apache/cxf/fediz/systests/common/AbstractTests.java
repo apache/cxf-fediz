@@ -34,6 +34,7 @@ import org.w3c.dom.Node;
 import com.gargoylesoftware.htmlunit.CookieManager;
 import com.gargoylesoftware.htmlunit.FailingHttpStatusCodeException;
 import com.gargoylesoftware.htmlunit.HttpMethod;
+import com.gargoylesoftware.htmlunit.Page;
 import com.gargoylesoftware.htmlunit.WebClient;
 import com.gargoylesoftware.htmlunit.WebRequest;
 import com.gargoylesoftware.htmlunit.html.DomElement;
@@ -944,6 +945,9 @@ public abstract class AbstractTests {
             // expected
         }
 
+        // 4. Alice's session must not have been switched to "bob"
+        assertNotLoggedInAs(webClient, url, "bob");
+
         webClient.close();
         webClient2.close();
 
@@ -1006,9 +1010,27 @@ public abstract class AbstractTests {
             // expected
         }
 
+        // 3. The victim's browser must not have been logged in as "bob"
+        assertNotLoggedInAs(webClient, url, "bob");
+
         webClient.close();
         webClient2.close();
 
+    }
+
+    /**
+     * Check that the given client's session at the RP is not authenticated as the given user
+     */
+    protected void assertNotLoggedInAs(WebClient webClient, String url, String user) throws IOException {
+        webClient.getOptions().setJavaScriptEnabled(false);
+        try {
+            Page page = webClient.getPage(url);
+            String content = page.getWebResponse().getContentAsString();
+            Assertions.assertFalse(content.contains("userPrincipal=" + user),
+                "The session was authenticated as " + user + " after a CSRF attack");
+        } catch (FailingHttpStatusCodeException ex) {
+            // Not authenticated at the RP (e.g. redirected to the IdP, which challenges for credentials)
+        }
     }
 
     private static String getResourceAsString(String location) throws IOException {

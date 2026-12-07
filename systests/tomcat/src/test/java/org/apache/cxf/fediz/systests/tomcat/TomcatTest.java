@@ -110,8 +110,8 @@ public class TomcatTest extends AbstractTests {
             button.click();
             Assertions.fail("Failure expected on a modified context");
         } catch (FailingHttpStatusCodeException ex) {
-            // Request Timeout expected here, as the context isn't known - the session is presumed to have expired
-            Assertions.assertTrue(408 == ex.getStatusCode());
+            // The sign-in response is rejected, as the context does not match a saved request state
+            Assertions.assertEquals(401, ex.getStatusCode());
         }
 
         webClient.close();

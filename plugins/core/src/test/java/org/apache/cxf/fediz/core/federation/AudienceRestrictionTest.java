@@ -29,6 +29,7 @@ import javax.security.auth.callback.CallbackHandler;
 import javax.security.auth.callback.UnsupportedCallbackException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -37,6 +38,7 @@ import org.apache.cxf.fediz.common.STSUtil;
 import org.apache.cxf.fediz.common.SecurityTestUtil;
 import org.apache.cxf.fediz.core.FederationConstants;
 import org.apache.cxf.fediz.core.KeystoreCallbackHandler;
+import org.apache.cxf.fediz.core.RequestState;
 import org.apache.cxf.fediz.core.SAML2CallbackHandler;
 import org.apache.cxf.fediz.core.config.FedizConfigurator;
 import org.apache.cxf.fediz.core.config.FedizContext;
@@ -83,6 +85,7 @@ public class AudienceRestrictionTest {
     static final String TEST_REQUEST_URI = "/fedizhelloworld";
 
     private static final String CONFIG_FILE = "fediz_test_config_aud.xml";
+    private static final String TEST_CONTEXT = "test-wctx";
 
     private static Crypto crypto;
     private static CallbackHandler cbPasswordHandler;
@@ -156,6 +159,8 @@ public class AudienceRestrictionTest {
         EasyMock.expect(req.getParameter(FederationConstants.PARAM_ACTION))
             .andReturn(FederationConstants.ACTION_SIGNIN);
         EasyMock.expect(req.getParameter("RelayState")).andReturn(null);
+        EasyMock.expect(req.getParameter(FederationConstants.PARAM_CONTEXT)).andReturn(TEST_CONTEXT);
+        EasyMock.expect(req.getSession(false)).andReturn(createSessionWithSavedState());
         EasyMock.expect(req.getAttribute("javax.servlet.request.X509Certificate")).andReturn(null);
         EasyMock.expect(req.getQueryString()).andReturn(null);
         EasyMock.replay(req);
@@ -199,6 +204,8 @@ public class AudienceRestrictionTest {
         EasyMock.expect(req.getParameter(FederationConstants.PARAM_ACTION))
             .andReturn(FederationConstants.ACTION_SIGNIN);
         EasyMock.expect(req.getParameter("RelayState")).andReturn(null);
+        EasyMock.expect(req.getParameter(FederationConstants.PARAM_CONTEXT)).andReturn(TEST_CONTEXT);
+        EasyMock.expect(req.getSession(false)).andReturn(createSessionWithSavedState());
         EasyMock.expect(req.getAttribute("javax.servlet.request.X509Certificate")).andReturn(null);
         EasyMock.expect(req.getQueryString()).andReturn(null);
         EasyMock.replay(req);
@@ -242,6 +249,8 @@ public class AudienceRestrictionTest {
         EasyMock.expect(req.getParameter(FederationConstants.PARAM_ACTION))
             .andReturn(FederationConstants.ACTION_SIGNIN);
         EasyMock.expect(req.getParameter("RelayState")).andReturn(null);
+        EasyMock.expect(req.getParameter(FederationConstants.PARAM_CONTEXT)).andReturn(TEST_CONTEXT);
+        EasyMock.expect(req.getSession(false)).andReturn(createSessionWithSavedState());
         EasyMock.expect(req.getAttribute("javax.servlet.request.X509Certificate")).andReturn(null);
         EasyMock.expect(req.getQueryString()).andReturn(null);
         EasyMock.replay(req);
@@ -282,6 +291,8 @@ public class AudienceRestrictionTest {
         EasyMock.expect(req.getParameter(FederationConstants.PARAM_ACTION))
             .andReturn(FederationConstants.ACTION_SIGNIN);
         EasyMock.expect(req.getParameter("RelayState")).andReturn(null);
+        EasyMock.expect(req.getParameter(FederationConstants.PARAM_CONTEXT)).andReturn(TEST_CONTEXT);
+        EasyMock.expect(req.getSession(false)).andReturn(createSessionWithSavedState());
         EasyMock.expect(req.getAttribute("javax.servlet.request.X509Certificate")).andReturn(null);
         EasyMock.expect(req.getQueryString()).andReturn(null);
         EasyMock.replay(req);
@@ -322,6 +333,8 @@ public class AudienceRestrictionTest {
         EasyMock.expect(req.getParameter(FederationConstants.PARAM_ACTION))
             .andReturn(FederationConstants.ACTION_SIGNIN);
         EasyMock.expect(req.getParameter("RelayState")).andReturn(null);
+        EasyMock.expect(req.getParameter(FederationConstants.PARAM_CONTEXT)).andReturn(TEST_CONTEXT);
+        EasyMock.expect(req.getSession(false)).andReturn(createSessionWithSavedState());
         EasyMock.expect(req.getAttribute("javax.servlet.request.X509Certificate")).andReturn(null);
         EasyMock.expect(req.getQueryString()).andReturn(null);
         EasyMock.replay(req);
@@ -365,6 +378,8 @@ public class AudienceRestrictionTest {
         EasyMock.expect(req.getParameter(FederationConstants.PARAM_ACTION))
             .andReturn(FederationConstants.ACTION_SIGNIN);
         EasyMock.expect(req.getParameter("RelayState")).andReturn(null);
+        EasyMock.expect(req.getParameter(FederationConstants.PARAM_CONTEXT)).andReturn(TEST_CONTEXT);
+        EasyMock.expect(req.getSession(false)).andReturn(createSessionWithSavedState());
         EasyMock.expect(req.getAttribute("javax.servlet.request.X509Certificate")).andReturn(null);
         EasyMock.expect(req.getQueryString()).andReturn(null);
         EasyMock.replay(req);
@@ -489,4 +504,14 @@ public class AudienceRestrictionTest {
         return DOM2Writer.nodeToString(doc);
     }
 
+
+    private static HttpSession createSessionWithSavedState() {
+        HttpSession session = EasyMock.createNiceMock(HttpSession.class);
+        RequestState requestState = new RequestState();
+        requestState.setState(TEST_CONTEXT);
+        EasyMock.expect(session.getAttribute(
+            FederationConstants.SESSION_SAVED_REQUEST_STATE_PREFIX + TEST_CONTEXT)).andReturn(requestState);
+        EasyMock.replay(session);
+        return session;
+    }
 }
