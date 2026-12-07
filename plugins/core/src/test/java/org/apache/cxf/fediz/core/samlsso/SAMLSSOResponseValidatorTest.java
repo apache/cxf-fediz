@@ -87,6 +87,28 @@ public class SAMLSSOResponseValidatorTest {
         }
     }
 
+    @Test
+    public void testKnownIssuerMatching() {
+        String idp = "https://idp.example.com:9443/fediz-idp/saml/up";
+        // Exact match and base URLs of the IdP address ending at a path boundary
+        Assertions.assertTrue(SAMLSSOResponseValidator.isKnownIssuer(idp, idp));
+        Assertions.assertTrue(SAMLSSOResponseValidator.isKnownIssuer("https://idp.example.com:9443/fediz-idp", idp));
+        Assertions.assertTrue(SAMLSSOResponseValidator.isKnownIssuer("https://idp.example.com:9443/", idp));
+
+        // Trivial or partial prefixes must not match
+        Assertions.assertFalse(SAMLSSOResponseValidator.isKnownIssuer("https://", idp));
+        Assertions.assertFalse(SAMLSSOResponseValidator.isKnownIssuer("https:", idp));
+        Assertions.assertFalse(SAMLSSOResponseValidator.isKnownIssuer("h", idp));
+        Assertions.assertFalse(SAMLSSOResponseValidator.isKnownIssuer("", idp));
+        Assertions.assertFalse(SAMLSSOResponseValidator.isKnownIssuer("https://idp.example.com:9443/fed", idp));
+        Assertions.assertFalse(SAMLSSOResponseValidator.isKnownIssuer("https://idp.example.com", idp));
+
+        // Other issuers must not match
+        Assertions.assertFalse(SAMLSSOResponseValidator.isKnownIssuer("https://other.example.com/fediz-idp", idp));
+        Assertions.assertFalse(SAMLSSOResponseValidator.isKnownIssuer(idp + "/other", idp));
+        Assertions.assertFalse(SAMLSSOResponseValidator.isKnownIssuer("urn:org:apache:cxf:fediz:idp:realm-A", idp));
+    }
+
     private static SAMLSSOResponseValidator createValidator(ReplayCache replayCache) {
         SAMLSSOResponseValidator validator = new SAMLSSOResponseValidator();
         validator.setIssuerIDP(TEST_IDP_ISSUER);

@@ -63,6 +63,18 @@ public class TrustedIssuer {
         this.subject = null;
     }
 
+    /**
+     * The expected Issuer value of SAML assertions vouched for by this trusted issuer, or null if the
+     * assertion Issuer is not checked.
+     */
+    public String getAssertionIssuer() {
+        return trustedIssuerType.getAssertionIssuer();
+    }
+
+    public void setAssertionIssuer(String assertionIssuer) {
+        trustedIssuerType.setAssertionIssuer(assertionIssuer);
+    }
+
     public CertificateValidationMethod getCertificateValidationMethod() {
         ValidationType certificateValidation = trustedIssuerType.getCertificateValidation();
         if (ValidationType.CHAIN_TRUST.equals(certificateValidation)) {
