@@ -93,15 +93,24 @@
     
     <decision-state id="checkRemoteIdpToken">
         <if test="externalContext.sessionMap['fediz.idp.token.' + flowScope.home_realm] != null"
-            then="checkRemoteIdpTokenExpiry" else="redirectToTrustedIDP" />
+            then="checkRemoteIdpTokenExpiry" else="validateReturnAddressForTrustedIDP" />
     </decision-state>
+
+    <!-- The return address is cached (see redirectToTrustedIDP) and used once the trusted IdP has responded,
+         so it must be validated before redirecting, as on the other paths (see validateReturnAddress) -->
+    <action-state id="validateReturnAddressForTrustedIDP">
+        <evaluate expression="commonsURLValidator.isValid(flowRequestContext, flowScope.return_address)
+                              and endpointAddressValidator.isValidSigninAddress(flowRequestContext, flowScope.return_address, flowScope.realm)"/>
+        <transition on="yes" to="redirectToTrustedIDP" />
+        <transition on="no" to="viewBadRequest" />
+    </action-state>
     
     <action-state id="checkRemoteIdpTokenExpiry">
         <evaluate
             expression="idpTokenExpiredAction.isTokenExpired(flowScope.home_realm, flowRequestContext) or
                         protocol.equals('wsfed') and wfreshParser.authenticationRequired(flowScope.wfresh, flowScope.home_realm, flowRequestContext)
                         or protocol.equals('samlsso') and authnRequestParser.isForceAuthentication(flowRequestContext)" />
-        <transition on="yes" to="redirectToTrustedIDP" />
+        <transition on="yes" to="validateReturnAddressForTrustedIDP" />
         <transition on="no" to="validateReturnAddress" >
             <set name="flowScope.idpToken" value="externalContext.sessionMap['fediz.idp.token.' + flowScope.home_realm]" />
         </transition>

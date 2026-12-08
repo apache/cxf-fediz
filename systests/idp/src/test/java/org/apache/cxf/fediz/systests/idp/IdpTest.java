@@ -30,6 +30,7 @@ import org.w3c.dom.Node;
 
 import com.gargoylesoftware.htmlunit.CookieManager;
 import com.gargoylesoftware.htmlunit.FailingHttpStatusCodeException;
+import com.gargoylesoftware.htmlunit.Page;
 import com.gargoylesoftware.htmlunit.UnexpectedPage;
 import com.gargoylesoftware.htmlunit.WebClient;
 import com.gargoylesoftware.htmlunit.WebResponse;
@@ -649,6 +650,55 @@ public class IdpTest {
         }
 
         webClient.close();
+    }
+
+    // Send a bad wreply value when the user is redirected to a trusted third party IdP
+    @org.junit.jupiter.api.Test
+    public void testBadWReplyTrustedIdP() throws Exception {
+        String wreply = "https://www.apache.org:" + getRpHttpsPort() + "/"
+            + getServletContextName() + "/secure/fedservlet";
+
+        final WebClient webClient = new WebClient();
+        webClient.getOptions().setUseInsecureSSL(true);
+        webClient.getOptions().setJavaScriptEnabled(false);
+        webClient.getOptions().setRedirectEnabled(false);
+        try {
+            webClient.getPage(getTrustedIdPSigninURL(wreply));
+            Assertions.fail("Failure expected on a bad wreply value");
+        } catch (FailingHttpStatusCodeException ex) {
+            Assertions.assertEquals(400, ex.getStatusCode());
+        }
+
+        webClient.close();
+    }
+
+    // Send a valid wreply value when the user is redirected to a trusted third party IdP
+    @org.junit.jupiter.api.Test
+    public void testValidWReplyTrustedIdP() throws Exception {
+        String wreply = "https://localhost:" + getRpHttpsPort() + "/"
+            + getServletContextName() + "/secure/fedservlet";
+
+        final WebClient webClient = new WebClient();
+        webClient.getOptions().setUseInsecureSSL(true);
+        webClient.getOptions().setJavaScriptEnabled(false);
+        webClient.getOptions().setRedirectEnabled(false);
+        webClient.getOptions().setThrowExceptionOnFailingStatusCode(false);
+
+        Page page = webClient.getPage(getTrustedIdPSigninURL(wreply));
+        Assertions.assertEquals(302, page.getWebResponse().getStatusCode());
+        String location = page.getWebResponse().getResponseHeaderValue("Location");
+        Assertions.assertTrue(location.startsWith("https://localhost:12443/fediz-idp-remote/federation"), location);
+
+        webClient.close();
+    }
+
+    private String getTrustedIdPSigninURL(String wreply) {
+        String url = "https://localhost:" + getIdpHttpsPort() + "/fediz-idp/federation?";
+        url += "wa=wsignin1.0";
+        url += "&whr=urn:org:apache:cxf:fediz:idp:realm-B";
+        url += "&wtrealm=urn:org:apache:cxf:fediz:fedizhelloworld";
+        url += "&wreply=" + wreply;
+        return url;
     }
 
     @org.junit.jupiter.api.Test
