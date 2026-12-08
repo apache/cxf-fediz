@@ -158,7 +158,7 @@
         <output name="saml_authn_request" />
         <output name="request_context" />
 
-        <transition on="requestRpToken" to="requestRpToken">
+        <transition on="requestRpToken" to="validateConsumerURLForSigninResponse">
             <set name="flowScope.home_realm" value="currentEvent.attributes.home_realm" />
             <set name="flowScope.idpToken" value="currentEvent.attributes.idpToken" />
             <set name="flowScope.saml_authn_request" value="currentEvent.attributes.saml_authn_request" />
@@ -169,6 +169,18 @@
         <transition on="scInternalServerError" to="scInternalServerError" />
     </subflow-state>
     
+    <!-- The AssertionConsumerServiceURL restored from the session after the trusted IdP responded must be valid
+         for the application before a token is issued and sent to it (see validateReturnAddress in signinRequest) -->
+    <action-state id="validateConsumerURLForSigninResponse">
+        <evaluate expression="commonsURLValidator.isValid(flowRequestContext, authnRequestParser.retrieveConsumerURL(flowRequestContext))
+                              and endpointAddressValidator.isValidSigninAddress(flowRequestContext,
+                                  authnRequestParser.retrieveConsumerURL(flowRequestContext),
+                                  authnRequestParser.retrieveRealm(flowRequestContext))"/>
+        <transition on="yes" to="requestRpToken" />
+        <transition on="no" to="viewBadRequest" />
+        <transition on-exception="java.lang.Throwable" to="viewBadRequest" />
+    </action-state>
+
     <!-- produce RP security token (as String type) -->
     <action-state id="requestRpToken">
         <on-entry>

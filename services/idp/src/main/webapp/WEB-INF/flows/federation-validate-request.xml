@@ -148,7 +148,7 @@
         <output name="home_realm" />
         <output name="idpToken" />
 
-        <transition on="requestRpToken" to="requestRpToken">
+        <transition on="requestRpToken" to="validateWReplyForSigninResponse">
             <set name="flowScope.whr" value="currentEvent.attributes.home_realm" />
             <set name="flowScope.wctx" value="currentEvent.attributes.request_context" />
             <set name="flowScope.wtrealm" value="currentEvent.attributes.realm" />
@@ -159,6 +159,16 @@
         <transition on="scInternalServerError" to="scInternalServerError" />
     </subflow-state>
     
+    <!-- The wreply restored from the session after the trusted IdP responded must be valid for the
+         application before a token is issued and sent to it (see validateReturnAddress in signinRequest) -->
+    <action-state id="validateWReplyForSigninResponse">
+        <evaluate expression="commonsURLValidator.isValid(flowRequestContext, flowScope.wreply)
+                              and endpointAddressValidator.isValidSigninAddress(flowRequestContext, flowScope.wreply, flowScope.wtrealm)"/>
+        <transition on="yes" to="requestRpToken" />
+        <transition on="no" to="viewBadRequest" />
+        <transition on-exception="java.lang.Throwable" to="viewBadRequest" />
+    </action-state>
+
     <!-- produce RP security token (as String type) -->
     <action-state id="requestRpToken">
         <on-entry>
