@@ -22,6 +22,7 @@ package org.apache.cxf.fediz.spring.authentication;
 import java.util.List;
 
 import org.apache.cxf.fediz.core.config.FedizContext;
+import org.apache.cxf.fediz.core.exception.ProcessingException;
 import org.apache.cxf.fediz.core.processor.FedizProcessor;
 import org.apache.cxf.fediz.core.processor.FedizProcessorFactory;
 import org.apache.cxf.fediz.core.processor.FedizRequest;
@@ -124,6 +125,11 @@ public class FederationAuthenticationProvider implements AuthenticationProvider,
             userDetailsChecker.check(userDetails);
             return new FederationAuthenticationToken(userDetails, authentication.getCredentials(),
                     authoritiesMapper.mapAuthorities(userDetails.getAuthorities()), userDetails, wfRes);
+        } catch (ProcessingException e) {
+            LOG.error("Failed to validate SignIn request", e);
+            // Don't reveal which validation step failed (e.g. decryption vs. signature validation)
+            throw new BadCredentialsException(messages.getMessage("FederationAuthenticationProvider.signInFailed",
+                    "Failed to validate SignIn request"), e);
         } catch (Exception e) {
             LOG.error("Failed to validate SignIn request", e);
             throw new BadCredentialsException(e.getMessage(), e);
