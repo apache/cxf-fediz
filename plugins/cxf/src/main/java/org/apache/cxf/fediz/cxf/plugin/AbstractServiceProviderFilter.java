@@ -82,6 +82,7 @@ public abstract class AbstractServiceProviderFilter implements ContainerRequestF
     private SPStateManager stateManager;
     private long stateTimeToLive = 120000;
     private String webAppDomain;
+    private boolean secureCookie;
 
     public String getConfigFile() {
         return configFile;
@@ -336,5 +337,17 @@ public abstract class AbstractServiceProviderFilter implements ContainerRequestF
 
     public void setStateTimeToLive(long stateTimeToLive) {
         this.stateTimeToLive = stateTimeToLive;
+    }
+
+    public boolean isSecureCookie() {
+        return secureCookie;
+    }
+
+    /**
+     * Whether to add the "Secure" attribute to the cookies set by this filter, so that browsers
+     * only send them back over HTTPS. The default is false.
+     */
+    public void setSecureCookie(boolean secureCookie) {
+        this.secureCookie = secureCookie;
     }
 }

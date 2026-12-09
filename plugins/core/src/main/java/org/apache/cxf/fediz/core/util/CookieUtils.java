@@ -38,6 +38,15 @@ public final class CookieUtils  {
                                   String path,
                                   String domain,
                                   long stateTimeToLive) {
+        return createCookie(name, value, path, domain, stateTimeToLive, false);
+    }
+
+    public static String createCookie(String name,
+                                  String value,
+                                  String path,
+                                  String domain,
+                                  long stateTimeToLive,
+                                  boolean secure) {
 
         String contextCookie = name + "=" + value;
         // Setting a specific path restricts the browsers
@@ -61,6 +70,14 @@ public final class CookieUtils  {
         Date expiresDate = new Date(System.currentTimeMillis() + stateTimeToLive);
         String cookieExpires = getHttpDateFormat().format(expiresDate);
         contextCookie += ";Expires=" + cookieExpires;
+
+        // The cookie must not be readable by scripts running in the browser
+        contextCookie += ";HttpOnly";
+
+        // Only send the cookie back over HTTPS if configured
+        if (secure) {
+            contextCookie += ";Secure";
+        }
 
         return contextCookie;
     }

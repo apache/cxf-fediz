@@ -185,7 +185,8 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
                                                             securityContextKey,
                                                             webAppContext,
                                                             webAppDomain,
-                                                            stateTimeToLive);
+                                                            stateTimeToLive,
+                                                            isSecureCookie());
 
             // Redirect with cookie set
             if (isRedirectOnInitialSignIn()) {
@@ -235,7 +236,8 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
                                                  requestState.getState(),
                                                  request.getRequestURI(),
                                                  getWebAppDomain(),
-                                                 getStateTimeToLive());
+                                                 getStateTimeToLive(),
+                                                 isSecureCookie());
                     response.header(HttpHeaders.SET_COOKIE, contextCookie);
                 }
 
