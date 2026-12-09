@@ -76,6 +76,7 @@ import org.opensaml.saml.saml2.encryption.Decrypter;
 import org.opensaml.saml.saml2.encryption.EncryptedElementTypeEncryptedKeyResolver;
 import org.opensaml.security.x509.BasicX509Credential;
 import org.opensaml.xmlsec.encryption.support.ChainingEncryptedKeyResolver;
+import org.opensaml.xmlsec.encryption.support.EncryptionConstants;
 import org.opensaml.xmlsec.encryption.support.InlineEncryptedKeyResolver;
 import org.opensaml.xmlsec.encryption.support.SimpleKeyInfoReferenceEncryptedKeyResolver;
 import org.opensaml.xmlsec.encryption.support.SimpleRetrievalMethodEncryptedKeyResolver;
@@ -153,11 +154,12 @@ public class SAMLProcessorImpl extends AbstractFedizProcessor {
             throw new ProcessingException(TYPE.INVALID_REQUEST);
         }
 
+        // Validate the Response (including its signature, if present) before decrypting anything, so that
+        // decryption of a signed Response is only attempted for a Response from a trusted issuer
+        validateSamlResponseProtocol((org.opensaml.saml.saml2.core.Response)responseObject, config);
+
         // Decrypt encrypted assertions
         decryptEncryptedAssertions((org.opensaml.saml.saml2.core.Response) responseObject, config);
-
-        // Validate the Response
-        validateSamlResponseProtocol((org.opensaml.saml.saml2.core.Response)responseObject, config);
 
         SSOValidatorResponse ssoValidatorResponse =
             validateSamlSSOResponse((org.opensaml.saml.saml2.core.Response)responseObject,
@@ -282,7 +284,9 @@ public class SAMLProcessorImpl extends AbstractFedizProcessor {
                                 new SimpleRetrievalMethodEncryptedKeyResolver(),
                                 new SimpleKeyInfoReferenceEncryptedKeyResolver()));
                 
-                Decrypter decrypter = new Decrypter(null, resolver, keyResolver);
+                // RSA PKCS#1 v1.5 key transport is not allowed, as it is vulnerable to padding oracle attacks
+                Decrypter decrypter = new Decrypter(null, resolver, keyResolver, null,
+                    Collections.singletonList(EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSA15));
                 
                 for (EncryptedAssertion encryptedAssertion : responseObject.getEncryptedAssertions()) {
                 

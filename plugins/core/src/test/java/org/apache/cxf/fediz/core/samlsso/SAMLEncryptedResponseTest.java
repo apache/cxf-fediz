@@ -323,9 +323,125 @@ public class SAMLEncryptedResponseTest {
         }
     }
 
+    /**
+     * An assertion encrypted with RSA PKCS#1 v1.5 key transport must be rejected, as this algorithm is
+     * vulnerable to padding oracle attacks.
+     */
+    @org.junit.jupiter.api.Test
+    public void rejectRSA15KeyTransport() throws Exception {
+        FedizContext config =
+                getFederationConfigurator().getFedizContext("ROOT_DECRYPTION");
+
+        String requestId = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+
+        String relayState = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+        RequestState requestState = new RequestState(TEST_REQUEST_URL,
+                TEST_IDP_ISSUER,
+                requestId,
+                TEST_REQUEST_URL,
+                (String)config.getProtocol().getIssuer(),
+                null,
+                relayState,
+                System.currentTimeMillis());
+
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setAlsoAddAuthnStatement(true);
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_IDP_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+        String responseStr = createSamlResponseStr(callbackHandler, requestId, true,
+                                                   WSConstants.KEYTRANSPORT_RSA15);
+
+        HttpServletRequest req = EasyMock.createMock(HttpServletRequest.class);
+        EasyMock.expect(req.getRequestURL()).andReturn(new StringBuffer(TEST_REQUEST_URL)).anyTimes();
+        EasyMock.expect(req.getRemoteAddr()).andReturn(TEST_CLIENT_ADDRESS).anyTimes();
+        EasyMock.replay(req);
+
+        FedizRequest wfReq = new FedizRequest();
+        wfReq.setResponseToken(responseStr);
+        wfReq.setState(relayState);
+        wfReq.setRequest(req);
+        wfReq.setRequestState(requestState);
+
+        FedizProcessor wfProc = new SAMLProcessorImpl();
+        ProcessingException ex = Assertions.assertThrows(ProcessingException.class,
+            () -> wfProc.processRequest(wfReq, config));
+        Assertions.assertEquals(ProcessingException.TYPE.BAD_REQUEST, ex.getType());
+    }
+
+    /**
+     * The Response is validated before any decryption is attempted: a Response with a failure status is
+     * rejected without decrypting its (here undecryptable) assertion.
+     */
+    @org.junit.jupiter.api.Test
+    public void validateResponseBeforeDecryption() throws Exception {
+        FedizContext config =
+                getFederationConfigurator().getFedizContext("ROOT_DECRYPTION");
+
+        String requestId = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+
+        String relayState = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+        RequestState requestState = new RequestState(TEST_REQUEST_URL,
+                TEST_IDP_ISSUER,
+                requestId,
+                TEST_REQUEST_URL,
+                (String)config.getProtocol().getIssuer(),
+                null,
+                relayState,
+                System.currentTimeMillis());
+
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setAlsoAddAuthnStatement(true);
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_IDP_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+        ConditionsBean cp = new ConditionsBean();
+        AudienceRestrictionBean audienceRestriction = new AudienceRestrictionBean();
+        audienceRestriction.getAudienceURIs().add(TEST_REQUEST_URL);
+        cp.setAudienceRestrictions(Collections.singletonList(audienceRestriction));
+        callbackHandler.setConditions(cp);
+        SAMLCallback samlCallback = new SAMLCallback();
+        SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
+        SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
+        Element response = createEncryptedSamlResponse(assertion, "mystskey", true, requestId,
+            WSConstants.KEYTRANSPORT_RSAOAEP, "urn:oasis:names:tc:SAML:2.0:status:Requester");
+
+        // Corrupt the encrypted key, so that the assertion cannot be decrypted
+        Element cipherValue = (Element)response.getElementsByTagNameNS(WSConstants.ENC_NS, "CipherValue").item(0);
+        assertNotNull(cipherValue);
+        cipherValue.setTextContent(Base64.getEncoder().encodeToString(new byte[256]));
+        String responseStr = encodeResponse(response);
+
+        HttpServletRequest req = EasyMock.createMock(HttpServletRequest.class);
+        EasyMock.expect(req.getRequestURL()).andReturn(new StringBuffer(TEST_REQUEST_URL)).anyTimes();
+        EasyMock.expect(req.getRemoteAddr()).andReturn(TEST_CLIENT_ADDRESS).anyTimes();
+        EasyMock.replay(req);
+
+        FedizRequest wfReq = new FedizRequest();
+        wfReq.setResponseToken(responseStr);
+        wfReq.setState(relayState);
+        wfReq.setRequest(req);
+        wfReq.setRequestState(requestState);
+
+        FedizProcessor wfProc = new SAMLProcessorImpl();
+        ProcessingException ex = Assertions.assertThrows(ProcessingException.class,
+            () -> wfProc.processRequest(wfReq, config));
+        Assertions.assertEquals(ProcessingException.TYPE.INVALID_REQUEST, ex.getType());
+    }
+
     private static String createSamlResponseStr(AbstractSAMLCallbackHandler saml2CallbackHandler,
                                          String requestId,
                                          boolean signAssertion) throws Exception {
+        return createSamlResponseStr(saml2CallbackHandler, requestId, signAssertion,
+                                     WSConstants.KEYTRANSPORT_RSAOAEP);
+    }
+
+    private static String createSamlResponseStr(AbstractSAMLCallbackHandler saml2CallbackHandler,
+                                         String requestId,
+                                         boolean signAssertion,
+                                         String keyTransportAlgorithm) throws Exception {
         ConditionsBean cp = new ConditionsBean();
         AudienceRestrictionBean audienceRestriction = new AudienceRestrictionBean();
         audienceRestriction.getAudienceURIs().add(TEST_REQUEST_URL);
@@ -344,12 +460,15 @@ public class SAMLEncryptedResponseTest {
         SAMLUtil.doSAMLCallback(saml2CallbackHandler, samlCallback);
         SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
 
-        Element response = createEncryptedSamlResponse(assertion, "mystskey", signAssertion, requestId);
+        Element response = createEncryptedSamlResponse(assertion, "mystskey", signAssertion, requestId,
+                                                       keyTransportAlgorithm,
+                                                       "urn:oasis:names:tc:SAML:2.0:status:Success");
         return encodeResponse(response);
     }
 
     private static Element createEncryptedSamlResponse(SamlAssertionWrapper assertion, String alias,
-                                       boolean sign, String requestID)
+                                       boolean sign, String requestID, String keyTransportAlgorithm,
+                                       String statusCode)
             throws IOException, UnsupportedCallbackException, WSSecurityException, Exception {
         WSPasswordCallback[] cb = {new WSPasswordCallback(alias, WSPasswordCallback.SIGNATURE)};
         cbPasswordHandler.handle(cb);
@@ -361,7 +480,7 @@ public class SAMLEncryptedResponseTest {
 
         Status status =
                 SAML2PResponseComponentBuilder.createStatus(
-                        "urn:oasis:names:tc:SAML:2.0:status:Success", null
+                        statusCode, null
                 );
         Response response =
                 SAML2PResponseComponentBuilder.createSAMLResponse(requestID,
@@ -389,7 +508,7 @@ public class SAMLEncryptedResponseTest {
         assertTrue(certs != null && certs.length > 0 && certs[0] != null);
 
         encryptElement(assertionDoc, elem, WSConstants.AES_256, secretKey,
-                WSConstants.KEYTRANSPORT_RSAOAEP, certs[0], false);
+                keyTransportAlgorithm, certs[0], false);
 
         Document doc = DOMUtils.createDocument();
         Element policyElement = OpenSAMLUtil.toDom(response, doc);
