@@ -264,13 +264,22 @@ public class FederationAuthenticator extends LoginAuthenticator {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return Authentication.SEND_FAILURE;
         } else {
+            // Check the received wctx/RelayState matches the saved value before processing the token, so that
+            // a token sent with the wrong context isn't validated (or added to the replay cache)
+            RequestState requestState = (RequestState) session.getAttribute(J_CONTEXT);
+            String state = getState(request);
+            if (requestState == null || !requestState.getState().equals(state)) {
+                LOG.warn("The received wctx/RelayState parameter does not match the saved value");
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return Authentication.UNAUTHENTICATED;
+            }
 
             FedizRequest wfReq = new FedizRequest();
             wfReq.setAction(action);
             wfReq.setResponseToken(responseToken);
-            wfReq.setState(getState(request));
+            wfReq.setState(state);
             wfReq.setRequest(request);
-            wfReq.setRequestState((RequestState) session.getAttribute(J_CONTEXT));
+            wfReq.setRequestState(requestState);
 
             X509Certificate[] certs =
                 (X509Certificate[])request.getAttribute("javax.servlet.request.X509Certificate");
