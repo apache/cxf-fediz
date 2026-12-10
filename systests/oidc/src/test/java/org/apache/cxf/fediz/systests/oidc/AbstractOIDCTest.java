@@ -655,12 +655,15 @@ abstract class AbstractOIDCTest {
             assertNotNull(authorizationCode2);
             assertNotEquals(authorizationCode, authorizationCode2);
 
-            // 3. Log out
+            // 3. Log out. Without an id_token_hint, the user has to confirm the logout
             final URL logoutUrl = oidcEndpointBuilder("/idp/logout")
                 .queryParam("client_id", confidentialClientId)
                 .build().toURL();
 
-            final String logoutContent = webClient.getPage(logoutUrl).getWebResponse().getContentAsString();
+            final HtmlPage confirmationPage = webClient.getPage(logoutUrl);
+            final HtmlForm form = confirmationPage.getForms().get(0);
+            final HtmlSubmitInput button = form.getInputByValue("Log out");
+            final String logoutContent = button.click().getWebResponse().getContentAsString();
             assertEquals(LOGOUT_MSG, logoutContent);
 
             // 4. Get another authorization code without username/password. This should fail as we have logged out
@@ -670,6 +673,40 @@ abstract class AbstractOIDCTest {
             } catch (FailingHttpStatusCodeException ex) {
                 assertEquals(Status.UNAUTHORIZED.getStatusCode(), ex.getStatusCode());
             }
+        }
+    }
+
+    // A logout request without an id_token_hint (e.g. one triggered by a third-party page) must not log the
+    // user out until they confirm it
+    @org.junit.jupiter.api.Test
+    public void testLogoutRequiresConfirmation() throws Exception {
+        final UriBuilder authorizationUrl = oidcEndpointBuilder("/idp/authorize")
+            .queryParam("client_id", confidentialClientId)
+            .queryParam("response_type", "code")
+            .queryParam("scope", "openid");
+
+        try (WebClient webClient = setupWebClientIDP("alice", "ecila")) {
+            login(authorizationUrl, webClient);
+
+            // 1. GET logout request without an id_token_hint
+            final URL logoutUrl = oidcEndpointBuilder("/idp/logout")
+                .queryParam("client_id", confidentialClientId)
+                .build().toURL();
+            final HtmlPage confirmationPage = webClient.getPage(logoutUrl);
+            assertTrue(confirmationPage.asNormalizedText().contains("Do you want to log out?"));
+
+            // 2. POST logout request with a wrong CSRF token
+            final WebRequest request = new WebRequest(oidcEndpoint("/idp/logout"), HttpMethod.POST);
+            request.setRequestParameters(Arrays.asList(
+                new NameValuePair("client_id", confidentialClientId),
+                new NameValuePair("logout_csrfToken", "12345")));
+            final HtmlPage confirmationPage2 = webClient.getPage(request);
+            assertTrue(confirmationPage2.asNormalizedText().contains("Do you want to log out?"));
+
+            // 3. We are still logged in
+            final String authorizationCode =
+                webClient.getPage(authorizationUrl.build().toURL()).getWebResponse().getContentAsString();
+            assertNotNull(authorizationCode);
         }
     }
 
