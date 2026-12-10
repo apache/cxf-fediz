@@ -25,6 +25,8 @@ import java.math.BigInteger;
 import java.net.URI;
 import java.net.URL;
 import java.security.cert.X509Certificate;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.List;
 
@@ -277,6 +279,104 @@ public class FederationResponseTest {
         Assertions.assertEquals(TEST_AUDIENCE, wfRes.getAudience(), "Audience wrong");
         assertClaims(wfRes.getClaims(), callbackHandler.getRoleAttributeName());
 
+    }
+
+    /**
+     * The (unsigned) RSTR Lifetime must not extend the expiry of the (signed) token, or shorten the
+     * time the token is kept in the replay cache
+     */
+    @org.junit.jupiter.api.Test
+    public void validateLongRSTRLifetime() throws Exception {
+        Instant now = Instant.now();
+        String rstr = createSamlTokenWithLifetime(now, now.plus(3650, ChronoUnit.DAYS));
+        Instant tokenExpires = getAssertionExpiry(rstr);
+
+        RecordingFederationProcessor wfProc = new RecordingFederationProcessor();
+        FedizResponse wfRes = wfProc.processRequest(createSigninRequest(rstr), getRootContext());
+
+        Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+        Assertions.assertEquals(tokenExpires, wfRes.getTokenExpires());
+        Assertions.assertEquals(tokenExpires, wfProc.getReplayCacheExpires());
+    }
+
+    @org.junit.jupiter.api.Test
+    public void validateShortRSTRLifetime() throws Exception {
+        Instant now = Instant.now();
+        Instant lifetimeExpires = now.plusSeconds(2);
+        String rstr = createSamlTokenWithLifetime(now, lifetimeExpires);
+        Instant tokenExpires = getAssertionExpiry(rstr);
+
+        RecordingFederationProcessor wfProc = new RecordingFederationProcessor();
+        FedizResponse wfRes = wfProc.processRequest(createSigninRequest(rstr), getRootContext());
+
+        // The session expires with the RSTR Lifetime, but the token is cached until it expires
+        Assertions.assertEquals(lifetimeExpires.truncatedTo(ChronoUnit.SECONDS), wfRes.getTokenExpires());
+        Assertions.assertEquals(tokenExpires, wfProc.getReplayCacheExpires());
+    }
+
+    private String createSamlTokenWithLifetime(Instant created, Instant expires) throws Exception {
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_RSTR_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+        ConditionsBean cp = new ConditionsBean();
+        AudienceRestrictionBean audienceRestriction = new AudienceRestrictionBean();
+        audienceRestriction.getAudienceURIs().add(TEST_AUDIENCE);
+        cp.setAudienceRestrictions(Collections.singletonList(audienceRestriction));
+        callbackHandler.setConditions(cp);
+
+        SAMLCallback samlCallback = new SAMLCallback();
+        SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
+        SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
+
+        String rstrMsg =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            + "<RequestSecurityTokenResponse "
+            +   "xmlns=\"http://docs.oasis-open.org/ws-sx/ws-trust/200512\" "
+            +   "xmlns:wsu=\"" + WSConstants.WSU_NS + "\">"
+            +   "<Lifetime>"
+            +     "<wsu:Created>" + created.truncatedTo(ChronoUnit.SECONDS) + "</wsu:Created>"
+            +     "<wsu:Expires>" + expires.truncatedTo(ChronoUnit.SECONDS) + "</wsu:Expires>"
+            +   "</Lifetime>"
+            +   "<RequestedSecurityToken>"
+            +   "</RequestedSecurityToken>"
+            + "</RequestSecurityTokenResponse>";
+        return createSamlToken(assertion, "mystskey", true, rstrMsg);
+    }
+
+    private static Instant getAssertionExpiry(String rstr) throws Exception {
+        Document doc = STSUtil.toSOAPPart(rstr);
+        Element assertionElem = XMLUtils.findElement(doc, "Assertion", WSConstants.SAML2_NS);
+        SamlAssertionWrapper assertion = new SamlAssertionWrapper(assertionElem);
+        return assertion.getSaml2().getConditions().getNotOnOrAfter().toDate().toInstant();
+    }
+
+    private static FedizRequest createSigninRequest(String rstr) {
+        FedizRequest wfReq = new FedizRequest();
+        wfReq.setAction(FederationConstants.ACTION_SIGNIN);
+        wfReq.setResponseToken(rstr);
+        return wfReq;
+    }
+
+    private FedizContext getRootContext() throws Exception {
+        configurator = null;
+        return getFederationConfigurator().getFedizContext("ROOT");
+    }
+
+    private static final class RecordingFederationProcessor extends FederationProcessorImpl {
+        private Instant replayCacheExpires;
+
+        @Override
+        protected void testForReplayAttack(String tokenId, FedizContext config, Instant expires)
+            throws ProcessingException {
+            this.replayCacheExpires = expires;
+            super.testForReplayAttack(tokenId, config, expires);
+        }
+
+        Instant getReplayCacheExpires() {
+            return replayCacheExpires;
+        }
     }
 
     @org.junit.jupiter.api.Test
