@@ -199,17 +199,22 @@ public class FederationProcessorImpl extends AbstractFedizProcessor {
 
         TokenValidatorResponse validatorResponse = validateToken(rst, tt, config, request.getCerts());
 
-        // Check whether token already used for signin
-        final Instant expires;
-        if (lifeTime != null && lifeTime.getExpires() != null) {
+        // The RSTR Lifetime is not signed, so it can only shorten the validity of the (signed) token
+        Instant expires = validatorResponse.getExpires();
+        final Instant replayCacheExpires = expires;
+        if (lifeTime != null && lifeTime.getExpires() != null
+            && (expires == null || lifeTime.getExpires().isBefore(expires))) {
             expires = lifeTime.getExpires();
-        } else {
-            expires = validatorResponse.getExpires();
         }
-        testForReplayAttack(validatorResponse.getUniqueTokenId(), config, expires);
+
+        // Check whether token already used for signin. Cache the token until the signed token expires,
+        // as it is valid until then whatever the RSTR Lifetime says
+        testForReplayAttack(validatorResponse.getUniqueTokenId(), config,
+                            replayCacheExpires != null ? replayCacheExpires : expires);
 
         Instant created = validatorResponse.getCreated();
-        if (lifeTime != null && lifeTime.getCreated() != null) {
+        if (lifeTime != null && lifeTime.getCreated() != null
+            && (created == null || lifeTime.getCreated().isAfter(created))) {
             created = lifeTime.getCreated();
         }
 
