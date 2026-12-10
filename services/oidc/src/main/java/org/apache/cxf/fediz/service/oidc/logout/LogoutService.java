@@ -19,20 +19,27 @@
 package org.apache.cxf.fediz.service.oidc.logout;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.Principal;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.ws.rs.BadRequestException;
 import javax.ws.rs.GET;
 import javax.ws.rs.POST;
 import javax.ws.rs.Path;
 import javax.ws.rs.core.Context;
+import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.MultivaluedMap;
 import javax.ws.rs.core.Response;
 import javax.ws.rs.core.UriBuilder;
 
 import org.apache.cxf.common.util.StringUtils;
+import org.apache.cxf.fediz.service.oidc.CSRFUtils;
 import org.apache.cxf.fediz.service.oidc.FedizSubjectCreator;
 import org.apache.cxf.jaxrs.ext.MessageContext;
 import org.apache.cxf.rs.security.jose.common.JoseException;
@@ -49,6 +56,7 @@ public class LogoutService extends JoseJwtConsumer {
     private static final String CLIENT_LOGOUT_URI = "post_logout_redirect_uri";
     private static final String CLIENT_LOGOUT_URIS = "post_logout_redirect_uris";
     private static final String ID_TOKEN_HINT = "id_token_hint";
+    private static final String LOGOUT_CSRF_TOKEN = "logout_csrfToken";
 
     @Context
     private MessageContext mc;
@@ -72,6 +80,16 @@ public class LogoutService extends JoseJwtConsumer {
 
         IdToken idTokenHint = getIdTokenHint(params);
         Client client = getClient(params, idTokenHint);
+        // Validate the post-logout redirect before doing anything else
+        URI idpLogoutUri = getAbsoluteIdpLogoutUri(client, params);
+
+        // A logout request could have been triggered by a third-party page (CSRF). Unless it carries an
+        // id_token_hint issued to the current user, or comes from our own confirmation form, ask the
+        // user to confirm the logout first.
+        Principal principal = mc.getSecurityContext().getUserPrincipal();
+        if (principal != null && !isLogoutConfirmed(params, idTokenHint, principal)) {
+            return getLogoutConfirmation(client, params);
+        }
 
         if (!allowAnonymousLogout || mc.getSecurityContext().getUserPrincipal() != null) {
             OidcUserSubject subject = subjectCreator.createUserSubject(mc, params);
@@ -91,10 +109,35 @@ public class LogoutService extends JoseJwtConsumer {
         mc.getHttpServletRequest().getSession().invalidate();
 
         // Redirect to the core IDP
-        URI idpLogoutUri = getAbsoluteIdpLogoutUri(client, params);
         return Response.seeOther(idpLogoutUri).build();
     }
 
+
+    private boolean isLogoutConfirmed(MultivaluedMap<String, String> params, IdToken idTokenHint,
+                                      Principal principal) {
+        if (idTokenHint != null && principal.getName().equals(idTokenHint.getSubject())) {
+            return true;
+        }
+        String csrfToken = params.getFirst(LOGOUT_CSRF_TOKEN);
+        String savedToken = CSRFUtils.getCSRFToken(mc.getHttpServletRequest(), false);
+        return !StringUtils.isEmpty(csrfToken) && !StringUtils.isEmpty(savedToken)
+            && MessageDigest.isEqual(savedToken.getBytes(StandardCharsets.UTF_8),
+                                     csrfToken.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Response getLogoutConfirmation(Client client, MultivaluedMap<String, String> params) {
+        Map<String, String> formParams = new LinkedHashMap<>();
+        for (Map.Entry<String, List<String>> entry : params.entrySet()) {
+            if (!LOGOUT_CSRF_TOKEN.equals(entry.getKey()) && !entry.getValue().isEmpty()) {
+                formParams.put(entry.getKey(), entry.getValue().get(0));
+            }
+        }
+        String csrfToken = CSRFUtils.getCSRFToken(mc.getHttpServletRequest(), true);
+        LogoutConfirmation confirmation =
+            new LogoutConfirmation(mc.getUriInfo().getAbsolutePath().toString(), client.getApplicationName(),
+                                   formParams, csrfToken);
+        return Response.ok(confirmation).type(MediaType.TEXT_HTML).build();
+    }
 
     private IdToken getIdTokenHint(MultivaluedMap<String, String> params) {
         String tokenHint = params.getFirst(ID_TOKEN_HINT);
