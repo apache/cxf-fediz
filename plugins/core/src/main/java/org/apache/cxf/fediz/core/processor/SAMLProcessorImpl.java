@@ -134,9 +134,11 @@ public class SAMLProcessorImpl extends AbstractFedizProcessor {
     private RequestState processRelayState(
         String relayState, RequestState requestState, FedizContext config
     ) throws ProcessingException {
-        if (config.isRequestStateValidation() 
-            && (relayState.getBytes().length <= 0 || relayState.getBytes().length > 80)) {
-            LOG.error("Invalid RelayState");
+        // The RelayState must correspond to a sign-in request we initiated. Otherwise the issuer, InResponseTo
+        // and SP audience checks below can't be made, and an unsolicited response could be used for login CSRF.
+        if (config.isRequestStateValidation()
+            && (requestState == null || relayState == null || !relayState.equals(requestState.getState()))) {
+            LOG.error("The received RelayState does not match a saved request state");
             throw new ProcessingException(TYPE.INVALID_REQUEST);
         }
         return requestState;

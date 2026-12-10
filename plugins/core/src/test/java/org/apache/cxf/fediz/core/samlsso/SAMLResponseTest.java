@@ -288,6 +288,57 @@ public class SAMLResponseTest {
         }
     }
 
+    // An unsolicited response, with a RelayState that doesn't match a saved request state, must be rejected
+    @org.junit.jupiter.api.Test
+    public void testUnknownRelayState() throws Exception {
+        FedizContext config = getFederationConfigurator().getFedizContext("ROOT");
+        String requestId = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+        String relayState = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+
+        processRequestWithRelayState(config, requestId, relayState, null);
+    }
+
+    @org.junit.jupiter.api.Test
+    public void testMismatchedRelayState() throws Exception {
+        FedizContext config = getFederationConfigurator().getFedizContext("ROOT");
+        String requestId = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+        String relayState = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+        RequestState requestState = new RequestState(TEST_REQUEST_URL,
+                                                     TEST_IDP_ISSUER,
+                                                     requestId,
+                                                     TEST_REQUEST_URL,
+                                                     (String)config.getProtocol().getIssuer(),
+                                                     null,
+                                                     UUID.randomUUID().toString(),
+                                                     System.currentTimeMillis());
+
+        processRequestWithRelayState(config, requestId, relayState, requestState);
+    }
+
+    private void processRequestWithRelayState(FedizContext config, String requestId, String relayState,
+                                              RequestState requestState) throws Exception {
+        String responseStr = createSamlResponseStr(requestId);
+
+        HttpServletRequest req = EasyMock.createMock(HttpServletRequest.class);
+        EasyMock.expect(req.getRequestURL()).andReturn(new StringBuffer(TEST_REQUEST_URL)).anyTimes();
+        EasyMock.expect(req.getRemoteAddr()).andReturn(TEST_CLIENT_ADDRESS).anyTimes();
+        EasyMock.replay(req);
+
+        FedizRequest wfReq = new FedizRequest();
+        wfReq.setResponseToken(responseStr);
+        wfReq.setState(relayState);
+        wfReq.setRequest(req);
+        wfReq.setRequestState(requestState);
+
+        FedizProcessor wfProc = new SAMLProcessorImpl();
+        try {
+            wfProc.processRequest(wfReq, config);
+            fail("Failure expected on a RelayState that doesn't match a saved request state");
+        } catch (ProcessingException ex) {
+            Assertions.assertEquals(TYPE.INVALID_REQUEST, ex.getType());
+        }
+    }
+
     @org.junit.jupiter.api.Test
     public void testMissingRelayStateAllowed() throws Exception {
         // Mock up a Request
