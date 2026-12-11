@@ -22,6 +22,8 @@ import java.time.Instant;
 
 import org.w3c.dom.Element;
 
+import org.opensaml.saml.saml2.core.Assertion;
+
 /**
  * Some information that encapsulates a successful validation by the SAMLSSOResponseValidator
  */
@@ -30,6 +32,7 @@ public class SSOValidatorResponse {
     private String responseId;
     private String assertion;
     private Element assertionElement;
+    private Assertion samlAssertion;
 
     public String getAssertion() {
         return assertion;
@@ -61,5 +64,17 @@ public class SSOValidatorResponse {
 
     public void setAssertionElement(Element assertionElement) {
         this.assertionElement = assertionElement;
+    }
+
+    /**
+     * The Assertion that passed the Web SSO profile checks, as it appears in the SAML Response (unlike
+     * getAssertionElement(), which returns a copy of its DOM)
+     */
+    public Assertion getSamlAssertion() {
+        return samlAssertion;
+    }
+
+    public void setSamlAssertion(Assertion samlAssertion) {
+        this.samlAssertion = samlAssertion;
     }
 }

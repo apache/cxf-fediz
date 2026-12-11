@@ -339,6 +339,99 @@ public class SAMLResponseTest {
         }
     }
 
+    /**
+     * The identity must be taken from the Assertion that passed the Web SSO profile checks (the one with an
+     * AuthnStatement and a bearer SubjectConfirmation for this request), not simply from the first Assertion in
+     * the Response.
+     */
+    @org.junit.jupiter.api.Test
+    public void testIdentityTakenFromValidatedAssertion() throws Exception {
+        FedizContext config = getFederationConfigurator().getFedizContext("ROOT");
+
+        String requestId = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+        String relayState = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+        RequestState requestState = new RequestState(TEST_REQUEST_URL,
+                                                     TEST_IDP_ISSUER,
+                                                     requestId,
+                                                     TEST_REQUEST_URL,
+                                                     (String)config.getProtocol().getIssuer(),
+                                                     null,
+                                                     relayState,
+                                                     System.currentTimeMillis());
+
+        // A signed Assertion for another user, without an AuthnStatement, comes first in the Response
+        SAML2CallbackHandler otherCallbackHandler = new SAML2CallbackHandler();
+        otherCallbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        otherCallbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        otherCallbackHandler.setIssuer(TEST_IDP_ISSUER);
+        otherCallbackHandler.setSubjectName("bob");
+        SamlAssertionWrapper otherAssertion = createSignedAssertion(otherCallbackHandler, requestId);
+
+        // The signed Assertion that authenticates TEST_USER for this request comes second
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setAlsoAddAuthnStatement(true);
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_IDP_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+        SamlAssertionWrapper assertion = createSignedAssertion(callbackHandler, requestId);
+
+        Status status =
+            SAML2PResponseComponentBuilder.createStatus("urn:oasis:names:tc:SAML:2.0:status:Success", null);
+        Response response =
+            SAML2PResponseComponentBuilder.createSAMLResponse(requestId, TEST_IDP_ISSUER, status);
+        response.getAssertions().add(otherAssertion.getSaml2());
+        response.getAssertions().add(assertion.getSaml2());
+
+        Document doc = docBuilderFactory.newDocumentBuilder().newDocument();
+        Element responseElement = OpenSAMLUtil.toDom(response, doc);
+        doc.appendChild(responseElement);
+
+        HttpServletRequest req = EasyMock.createMock(HttpServletRequest.class);
+        EasyMock.expect(req.getRequestURL()).andReturn(new StringBuffer(TEST_REQUEST_URL)).anyTimes();
+        EasyMock.expect(req.getRemoteAddr()).andReturn(TEST_CLIENT_ADDRESS).anyTimes();
+        EasyMock.replay(req);
+
+        FedizRequest wfReq = new FedizRequest();
+        wfReq.setResponseToken(encodeResponse(responseElement));
+        wfReq.setState(relayState);
+        wfReq.setRequest(req);
+        wfReq.setRequestState(requestState);
+
+        FedizProcessor wfProc = new SAMLProcessorImpl();
+        FedizResponse wfRes = wfProc.processRequest(wfReq, config);
+
+        Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+        Assertions.assertEquals(assertion.getId(), wfRes.getUniqueTokenId());
+    }
+
+    private SamlAssertionWrapper createSignedAssertion(AbstractSAMLCallbackHandler callbackHandler,
+                                                       String requestId) throws Exception {
+        ConditionsBean cp = new ConditionsBean();
+        AudienceRestrictionBean audienceRestriction = new AudienceRestrictionBean();
+        audienceRestriction.getAudienceURIs().add(TEST_REQUEST_URL);
+        cp.setAudienceRestrictions(Collections.singletonList(audienceRestriction));
+        callbackHandler.setConditions(cp);
+
+        SubjectConfirmationDataBean subjectConfirmationData = new SubjectConfirmationDataBean();
+        subjectConfirmationData.setAddress(TEST_CLIENT_ADDRESS);
+        subjectConfirmationData.setInResponseTo(requestId);
+        subjectConfirmationData.setNotAfter(new DateTime().plusMinutes(5));
+        subjectConfirmationData.setRecipient(TEST_REQUEST_URL);
+        callbackHandler.setSubjectConfirmationData(subjectConfirmationData);
+
+        SAMLCallback samlCallback = new SAMLCallback();
+        SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
+        SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
+
+        WSPasswordCallback[] cb = {
+            new WSPasswordCallback("mystskey", WSPasswordCallback.SIGNATURE)
+        };
+        cbPasswordHandler.handle(cb);
+        assertion.signAssertion("mystskey", cb[0].getPassword(), crypto, false);
+        return assertion;
+    }
+
     @org.junit.jupiter.api.Test
     public void testMissingRelayStateAllowed() throws Exception {
         // Mock up a Request
