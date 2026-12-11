@@ -167,15 +167,16 @@ public class SAMLProcessorImpl extends AbstractFedizProcessor {
             validateSamlSSOResponse((org.opensaml.saml.saml2.core.Response)responseObject,
                                 request.getRequest(), requestState, config);
 
-        // Validate the internal assertion(s)
+        // Validate the Assertion that passed the Web SSO profile checks above. This is the Assertion the
+        // identity is taken from, so it must be the one bound to this request by its bearer SubjectConfirmation
+        // (and not, for example, simply the first Assertion in the Response).
         TokenValidatorResponse validatorResponse = null;
-        List<Assertion> assertions = ((org.opensaml.saml.saml2.core.Response)responseObject).getAssertions();
-
-        if (assertions.isEmpty()) {
+        Assertion validatedAssertion = ssoValidatorResponse.getSamlAssertion();
+        if (validatedAssertion == null || validatedAssertion.getDOM() == null) {
             LOG.debug("No Assertion extracted from SAML Response");
             throw new ProcessingException(TYPE.INVALID_REQUEST);
         }
-        Element token = assertions.get(0).getDOM();
+        Element token = validatedAssertion.getDOM();
 
         List<TokenValidator> validators = protocol.getTokenValidators();
         for (TokenValidator validator : validators) {
