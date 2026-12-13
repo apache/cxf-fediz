@@ -566,6 +566,71 @@ public class IdpDAOJPATest {
         Assert.isTrue(1 == idp.getTrustedIdps().size(), "applications size doesn't match");
     }
 
+    @Test
+    public void testTryAddApplicationWithUnknownIdToIdp() {
+        Assertions.assertThrows(JpaObjectRetrievalFailureException.class, () -> {
+            Idp idp = new Idp();
+            idp.setRealm("urn:org:apache:cxf:fediz:idp:realm-A");
+
+            Application app = new Application();
+            app.setId(99999);
+
+            idpDAO.addApplicationToIdp(idp, app);
+        });
+    }
+
+    @Test
+    public void testTryAddTrustedIdpWithUnknownIdToIdp() {
+        Assertions.assertThrows(JpaObjectRetrievalFailureException.class, () -> {
+            Idp idp = new Idp();
+            idp.setRealm("urn:org:apache:cxf:fediz:idp:realm-A");
+
+            TrustedIdp trustedIdp = new TrustedIdp();
+            trustedIdp.setId(99999);
+
+            idpDAO.addTrustedIdpToIdp(idp, trustedIdp);
+        });
+    }
+
+    @Test
+    public void testTryAddClaimWithUnknownIdToIdp() {
+        Assertions.assertThrows(JpaObjectRetrievalFailureException.class, () -> {
+            Idp idp = new Idp();
+            idp.setRealm("urn:org:apache:cxf:fediz:idp:realm-A");
+
+            Claim claim = new Claim();
+            claim.setId(99999);
+
+            idpDAO.addClaimToIdp(idp, claim);
+        });
+    }
+
+    @Test
+    public void testTryAddApplicationToIdpWithUnknownId() {
+        Assertions.assertThrows(JpaObjectRetrievalFailureException.class, () -> {
+            Idp idp = new Idp();
+            idp.setId(99999);
+
+            Application app = new Application();
+            app.setRealm("urn:org:apache:cxf:fediz:fedizhelloworld");
+
+            idpDAO.addApplicationToIdp(idp, app);
+        });
+    }
+
+    @Test
+    public void testTryRemoveNotAssignedTrustedIdpFromIdp() throws MalformedURLException {
+        String realm = "urn:org:apache:cxf:fediz:trusted-idp:testRemoveNotAssigned";
+        Idp idp = createIdp(realm);
+        idpDAO.addIdp(idp);
+
+        TrustedIdp trustedIdp = new TrustedIdp();
+        trustedIdp.setRealm("urn:org:apache:cxf:fediz:idp:realm-B");
+
+        Assertions.assertThrows(JpaObjectRetrievalFailureException.class, () ->
+            idpDAO.removeTrustedIdpFromIdp(idp, trustedIdp));
+    }
+
     /*
     @Test(expected = DataIntegrityViolationException.class)
     public void testTryAddExistingTrustedIdpToIdp() {

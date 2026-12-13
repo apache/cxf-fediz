@@ -125,12 +125,18 @@ public class IdpDAOJPAImpl implements IdpDAO {
         } else {
             idpEntity = getIdpEntity(idp.getRealm(), em);
         }
+        if (idpEntity == null) {
+            throw new EntityNotFoundException("IdpEntity not found");
+        }
 
         final ApplicationEntity applicationEntity;
         if (application.getId() != 0) {
             applicationEntity = em.find(ApplicationEntity.class, application.getId());
         } else {
             applicationEntity = ApplicationDAOJPAImpl.getApplicationEntity(application.getRealm(), em);
+        }
+        if (applicationEntity == null) {
+            throw new EntityNotFoundException("ApplicationEntity not found");
         }
 
         idpEntity.getApplications().add(applicationEntity);
@@ -146,6 +152,9 @@ public class IdpDAOJPAImpl implements IdpDAO {
         } else {
             idpEntity = getIdpEntity(idp.getRealm(), em);
         }
+        if (idpEntity == null) {
+            throw new EntityNotFoundException("IdpEntity not found");
+        }
 
         final ApplicationEntity applicationEntity;
         if (application.getId() != 0) {
@@ -153,7 +162,6 @@ public class IdpDAOJPAImpl implements IdpDAO {
         } else {
             applicationEntity = ApplicationDAOJPAImpl.getApplicationEntity(application.getRealm(), em);
         }
-
         if (applicationEntity == null) {
             throw new EntityNotFoundException("ApplicationEntity not found");
         }
@@ -173,12 +181,18 @@ public class IdpDAOJPAImpl implements IdpDAO {
         } else {
             idpEntity = getIdpEntity(idp.getRealm(), em);
         }
+        if (idpEntity == null) {
+            throw new EntityNotFoundException("IdpEntity not found");
+        }
 
         final TrustedIdpEntity trustedIdpEntity;
         if (trustedIdp.getId() != 0) {
             trustedIdpEntity = em.find(TrustedIdpEntity.class, trustedIdp.getId());
         } else {
             trustedIdpEntity = TrustedIdpDAOJPAImpl.getTrustedIdpEntity(trustedIdp.getRealm(), em);
+        }
+        if (trustedIdpEntity == null) {
+            throw new EntityNotFoundException("TrustedIdpEntity not found");
         }
 
         idpEntity.getTrustedIdps().add(trustedIdpEntity);
@@ -194,6 +208,9 @@ public class IdpDAOJPAImpl implements IdpDAO {
         } else {
             idpEntity = getIdpEntity(idp.getRealm(), em);
         }
+        if (idpEntity == null) {
+            throw new EntityNotFoundException("IdpEntity not found");
+        }
 
         final TrustedIdpEntity trustedIdpEntity;
         if (trustedIdp.getId() != 0) {
@@ -201,8 +218,13 @@ public class IdpDAOJPAImpl implements IdpDAO {
         } else {
             trustedIdpEntity = TrustedIdpDAOJPAImpl.getTrustedIdpEntity(trustedIdp.getRealm(), em);
         }
+        if (trustedIdpEntity == null) {
+            throw new EntityNotFoundException("TrustedIdpEntity not found");
+        }
 
-        idpEntity.getTrustedIdps().remove(trustedIdpEntity);
+        if (!idpEntity.getTrustedIdps().remove(trustedIdpEntity)) {
+            throw new EntityNotFoundException("TrustedIdpEntity not assigned to IdpEntity");
+        }
 
         LOG.debug("Trusted IDP '{}' removed from IDP '{}'", trustedIdp.getRealm(), idp.getRealm());
     }
@@ -215,12 +237,18 @@ public class IdpDAOJPAImpl implements IdpDAO {
         } else {
             idpEntity = getIdpEntity(idp.getRealm(), em);
         }
+        if (idpEntity == null) {
+            throw new EntityNotFoundException("IdpEntity not found");
+        }
 
         final ClaimEntity claimEntity;
         if (claim.getId() != 0) {
             claimEntity = em.find(ClaimEntity.class, claim.getId());
         } else {
             claimEntity = ClaimDAOJPAImpl.getClaimEntity(claim.getClaimType().toString(), em);
+        }
+        if (claimEntity == null) {
+            throw new EntityNotFoundException("ClaimEntity not found");
         }
 
         idpEntity.getClaimTypesOffered().add(claimEntity);
