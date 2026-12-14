@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import javax.ws.rs.core.Response;
 import javax.ws.rs.core.SecurityContext;
 
 import org.apache.cxf.fediz.service.oidc.CSRFUtils;
@@ -38,6 +39,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,6 +48,7 @@ public class ClientRegistrationServiceTest {
     private static final String CSRF_TOKEN = "csrf-token";
 
     private final List<String> removedCodes = new ArrayList<>();
+    private final List<Client> savedClients = new ArrayList<>();
 
     @Test
     public void testRevokeOwnCodeGrant() {
@@ -70,6 +73,35 @@ public class ClientRegistrationServiceTest {
         assertTrue(removedCodes.isEmpty());
     }
 
+    @Test
+    public void testEditOwnClient() {
+        ClientRegistrationService service = createService("alice");
+        Response response = service.editForm("alice-client", "alice-client",
+            null, "https://localhost/redirect", null, null, CSRF_TOKEN);
+        Client client = (Client)response.getEntity();
+        assertEquals(Collections.singletonList("https://localhost/redirect"), client.getRedirectUris());
+        assertEquals(1, savedClients.size());
+        assertSame(client, savedClients.get(0));
+    }
+
+    @Test
+    public void testEditUnownedClientIsRejected() {
+        ClientRegistrationService service = createService("alice");
+        Response response = service.editForm("bob-client", "bob-client",
+            null, "https://localhost/redirect", null, null, CSRF_TOKEN);
+        assertTrue(response.getEntity() instanceof InvalidRegistration);
+        assertTrue(savedClients.isEmpty());
+    }
+
+    @Test
+    public void testEditUnknownClientIsRejected() {
+        ClientRegistrationService service = createService("alice");
+        Response response = service.editForm("unknown-client", "unknown-client",
+            null, null, null, null, CSRF_TOKEN);
+        assertTrue(response.getEntity() instanceof InvalidRegistration);
+        assertTrue(savedClients.isEmpty());
+    }
+
     private ClientRegistrationService createService(String userName) {
         Client aliceClient = createClient("alice-client", "alice");
         Client bobClient = createClient("bob-client", "bob");
@@ -78,8 +110,12 @@ public class ClientRegistrationServiceTest {
         grants.add(createGrant("bob-code", bobClient, "bob"));
 
         ClientRegistrationService service = new ClientRegistrationService();
-        service.setClientProvider(proxy(ClientRegistrationProvider.class, (method, args) ->
-            "getClients".equals(method) ? List.of(aliceClient, bobClient) : null));
+        service.setClientProvider(proxy(ClientRegistrationProvider.class, (method, args) -> {
+            if ("setClient".equals(method)) {
+                savedClients.add((Client)args[0]);
+            }
+            return "getClients".equals(method) ? List.of(aliceClient, bobClient) : null;
+        }));
         service.setDataProvider(proxy(AuthorizationCodeDataProvider.class, (method, args) -> {
             if ("getCodeGrants".equals(method)) {
                 Client c = (Client)args[0];
