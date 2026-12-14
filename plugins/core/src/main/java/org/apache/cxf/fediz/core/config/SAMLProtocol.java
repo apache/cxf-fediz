@@ -21,6 +21,7 @@ package org.apache.cxf.fediz.core.config;
 
 import org.apache.cxf.fediz.core.config.jaxb.ProtocolType;
 import org.apache.cxf.fediz.core.config.jaxb.SamlProtocolType;
+import org.apache.cxf.fediz.core.config.jaxb.SignRequestType;
 import org.apache.cxf.fediz.core.saml.SAMLTokenValidator;
 import org.apache.cxf.fediz.core.samlsso.DefaultSAMLPRequestBuilder;
 import org.apache.cxf.fediz.core.samlsso.SAMLPRequestBuilder;
@@ -69,6 +70,9 @@ public class SAMLProtocol extends Protocol {
     }
 
     public void setSignRequest(boolean signRequest) {
+        if (getSAMLProtocol().getSignRequest() == null) {
+            getSAMLProtocol().setSignRequest(new SignRequestType());
+        }
         getSAMLProtocol().getSignRequest().setValue(signRequest);
     }
 
