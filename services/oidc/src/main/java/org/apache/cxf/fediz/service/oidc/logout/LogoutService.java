@@ -87,7 +87,7 @@ public class LogoutService extends JoseJwtConsumer {
         // id_token_hint issued to the current user, or comes from our own confirmation form, ask the
         // user to confirm the logout first.
         Principal principal = mc.getSecurityContext().getUserPrincipal();
-        if (principal != null && !isLogoutConfirmed(params, idTokenHint, principal)) {
+        if (principal != null && !isLogoutConfirmed(params, idTokenHint, principal, client)) {
             return getLogoutConfirmation(client, params);
         }
 
@@ -114,8 +114,11 @@ public class LogoutService extends JoseJwtConsumer {
 
 
     private boolean isLogoutConfirmed(MultivaluedMap<String, String> params, IdToken idTokenHint,
-                                      Principal principal) {
-        if (idTokenHint != null && principal.getName().equals(idTokenHint.getSubject())) {
+                                      Principal principal, Client client) {
+        // The id_token_hint must have been issued to the current user, for the client the logout is for
+        if (idTokenHint != null && principal.getName().equals(idTokenHint.getSubject())
+            && idTokenHint.getAudiences() != null
+            && idTokenHint.getAudiences().contains(client.getClientId())) {
             return true;
         }
         String csrfToken = params.getFirst(LOGOUT_CSRF_TOKEN);
