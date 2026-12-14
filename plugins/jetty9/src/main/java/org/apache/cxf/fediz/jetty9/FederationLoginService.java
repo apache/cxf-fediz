@@ -133,7 +133,9 @@ public class FederationLoginService extends AbstractLifeCycle implements LoginSe
     public boolean validate(UserIdentity user) {
         try {
             FederationUserIdentity fui = (FederationUserIdentity)user;
-            return fui.getExpiryDate().isAfter(Instant.now());
+            Instant expiryDate = fui.getExpiryDate();
+            // A token without an expiry time (e.g. no NotOnOrAfter) doesn't expire
+            return expiryDate == null || expiryDate.isAfter(Instant.now());
         } catch (ClassCastException ex) {
             LOG.warn("UserIdentity must be instance of FederationUserIdentity");
             throw new IllegalStateException("UserIdentity must be instance of FederationUserIdentity");
