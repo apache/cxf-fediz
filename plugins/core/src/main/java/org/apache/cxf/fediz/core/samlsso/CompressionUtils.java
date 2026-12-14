@@ -86,16 +86,19 @@ public final class CompressionUtils {
 
     public static byte[] deflate(byte[] tokenBytes, boolean nowrap) {
         Deflater compresser = new Deflater(Deflater.DEFLATED, nowrap);
+        try {
+            compresser.setInput(tokenBytes);
+            compresser.finish();
 
-        compresser.setInput(tokenBytes);
-        compresser.finish();
-
-        byte[] output = new byte[tokenBytes.length * 2];
-
-        int compressedDataLength = compresser.deflate(output);
-
-        byte[] result = new byte[compressedDataLength];
-        System.arraycopy(output, 0, result, 0, compressedDataLength);
-        return result;
+            ByteArrayOutputStream deflated = new ByteArrayOutputStream(Math.max(tokenBytes.length, 64));
+            byte[] buffer = new byte[4096];
+            while (!compresser.finished()) {
+                int len = compresser.deflate(buffer);
+                deflated.write(buffer, 0, len);
+            }
+            return deflated.toByteArray();
+        } finally {
+            compresser.end();
+        }
     }
 }
