@@ -100,7 +100,8 @@ public class SigninParametersCacheAction {
         if (contextKey != null) {
             Map<String, Object> signinParams = null;
             if (isUUID(contextKey)) {
-                Object cached = WebUtils.getAttributeFromExternalContext(context,
+                // The cached parameters can be restored only once
+                Object cached = WebUtils.removeAttributeFromExternalContext(context,
                     IdpConstants.SIGNIN_PARAMS_SESSION_PREFIX + contextKey);
                 if (cached instanceof Map) {
                     @SuppressWarnings("unchecked")
@@ -148,8 +149,6 @@ public class SigninParametersCacheAction {
             }  else {
                 LOG.debug("Error in restoring security context");
             }
-
-            WebUtils.removeAttributeFromFlowScope(context, contextKey);
         } else {
             LOG.debug("Error in restoring security context");
         }

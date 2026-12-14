@@ -65,6 +65,31 @@ public class SigninParametersCacheActionTest {
     }
 
     @Test
+    public void testSigninParametersCanBeRestoredOnlyOnce() throws Exception {
+        MockRequestContext context = newRequestContext(newApplication());
+        context.getFlowScope().put(IdpConstants.RETURN_ADDRESS, "https://localhost:8443/reply");
+
+        SigninParametersCacheAction action = newAction();
+        action.store(context, "wsfed");
+        String uuidKey = context.getFlowScope().getString(IdpConstants.TRUSTED_IDP_CONTEXT);
+
+        MockRequestContext responseContext = new MockRequestContext();
+        responseContext.setExternalContext(context.getExternalContext());
+        action.restore(responseContext, uuidKey, "wsfed");
+        assertEquals(REALM, responseContext.getFlowScope().get(IdpConstants.REALM));
+
+        // The cached entry is removed from the session once it has been restored
+        assertNull(WebUtils.getAttributeFromExternalContext(context,
+            IdpConstants.SIGNIN_PARAMS_SESSION_PREFIX + uuidKey));
+
+        MockRequestContext replayContext = new MockRequestContext();
+        replayContext.setExternalContext(context.getExternalContext());
+        action.restore(replayContext, uuidKey, "wsfed");
+        assertNull(replayContext.getFlowScope().get(IdpConstants.REALM));
+        assertNull(replayContext.getFlowScope().get(IdpConstants.RETURN_ADDRESS));
+    }
+
+    @Test
     public void testRestoreIgnoresUnrelatedSessionAttributes() throws Exception {
         MockRequestContext context = new MockRequestContext();
         Map<String, Object> unrelated = new HashMap<>();
