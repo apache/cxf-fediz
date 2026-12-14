@@ -53,6 +53,9 @@ public final class SignatureUtils {
 
     private static final XMLSignatureFactory XML_SIGNATURE_FACTORY = XMLSignatureFactory.getInstance("DOM");
 
+    // SignatureMethod.ECDSA_SHA256 is only available from Java 17
+    private static final String ECDSA_SHA256 = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256";
+
     private SignatureUtils() {
     }
 
@@ -88,18 +91,23 @@ public final class SignatureUtils {
         }
         X509Certificate cert = issuerCerts[0];
 */
+        // Choose the signature algorithm from the type of the signing key, not from the algorithm
+        // the issuing CA used to sign the certificate (cert.getSigAlgName())
+        final String keyAlgorithm = cert.getPublicKey().getAlgorithm();
         final String signatureMethod;
-        String digestMethod = DigestMethod.SHA1;
-        if ("SHA1withDSA".equals(cert.getSigAlgName())) {
-            signatureMethod = SignatureMethod.DSA_SHA1;
-        } else if ("SHA1withRSA".equals(cert.getSigAlgName())) {
-            signatureMethod = SignatureMethod.RSA_SHA1;
-        } else if ("SHA256withRSA".equals(cert.getSigAlgName())) {
+        final String digestMethod;
+        if ("RSA".equals(keyAlgorithm)) {
             signatureMethod = SignatureMethod.RSA_SHA256;
             digestMethod = DigestMethod.SHA256;
+        } else if ("EC".equals(keyAlgorithm)) {
+            signatureMethod = ECDSA_SHA256;
+            digestMethod = DigestMethod.SHA256;
+        } else if ("DSA".equals(keyAlgorithm)) {
+            signatureMethod = SignatureMethod.DSA_SHA1;
+            digestMethod = DigestMethod.SHA1;
         } else {
-            LOG.error("Unsupported signature method: " + cert.getSigAlgName());
-            throw new RuntimeException("Unsupported signature method: " + cert.getSigAlgName());
+            LOG.error("Unsupported signing key algorithm: " + keyAlgorithm);
+            throw new RuntimeException("Unsupported signing key algorithm: " + keyAlgorithm);
         }
 
         List<Transform> transformList = new ArrayList<>();
