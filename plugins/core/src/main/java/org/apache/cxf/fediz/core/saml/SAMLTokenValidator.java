@@ -605,8 +605,14 @@ public class SAMLTokenValidator implements TokenValidator {
     private Instant getExpires(SamlAssertionWrapper assertion) {
         final DateTime validTill;
         if (assertion.getSamlVersion().equals(SAMLVersion.VERSION_20)) {
+            if (assertion.getSaml2().getConditions() == null) {
+                return null;
+            }
             validTill = assertion.getSaml2().getConditions().getNotOnOrAfter();
         } else {
+            if (assertion.getSaml1().getConditions() == null) {
+                return null;
+            }
             validTill = assertion.getSaml1().getConditions().getNotOnOrAfter();
         }
 
@@ -619,8 +625,14 @@ public class SAMLTokenValidator implements TokenValidator {
     private Instant getCreated(SamlAssertionWrapper assertion) {
         final DateTime validFrom;
         if (assertion.getSamlVersion().equals(SAMLVersion.VERSION_20)) {
+            if (assertion.getSaml2().getConditions() == null) {
+                return null;
+            }
             validFrom = assertion.getSaml2().getConditions().getNotBefore();
         } else {
+            if (assertion.getSaml1().getConditions() == null) {
+                return null;
+            }
             validFrom = assertion.getSaml1().getConditions().getNotBefore();
         }
 

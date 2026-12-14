@@ -282,6 +282,70 @@ public class FederationResponseTest {
     }
 
     /**
+     * Validate a signed SAML 2 token without a Conditions element. The token has no expiry or
+     * creation time, and must not be rejected.
+     */
+    @org.junit.jupiter.api.Test
+    public void validateSAML2TokenWithoutConditions() throws Exception {
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_RSTR_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+
+        SAMLCallback samlCallback = new SAMLCallback();
+        SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
+        SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
+        // WSS4J always adds a Conditions element, so remove it before signing
+        assertion.getSaml2().setConditions(null);
+        String rstr = createSamlToken(assertion, "mystskey", true);
+        Assertions.assertFalse(rstr.contains("Conditions"));
+
+        configurator = null;
+        FedizResponse wfRes = new FederationProcessorImpl().processRequest(createSigninRequest(rstr),
+            getFederationConfigurator().getFedizContext("ROOT"));
+
+        Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+        Assertions.assertEquals(TEST_RSTR_ISSUER, wfRes.getIssuer(), "Issuer wrong");
+        Assertions.assertEquals(2, wfRes.getRoles().size());
+        Assertions.assertNull(wfRes.getAudience());
+        Assertions.assertNull(wfRes.getTokenCreated());
+        Assertions.assertNull(wfRes.getTokenExpires());
+    }
+
+    /**
+     * Validate a signed SAML 1 token without a Conditions element. The token has no expiry or
+     * creation time, and must not be rejected.
+     */
+    @org.junit.jupiter.api.Test
+    public void validateSAML1TokenWithoutConditions() throws Exception {
+        SAML1CallbackHandler callbackHandler = new SAML1CallbackHandler();
+        callbackHandler.setStatement(SAML1CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_RSTR_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+
+        SAMLCallback samlCallback = new SAMLCallback();
+        SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
+        SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
+        // WSS4J always adds a Conditions element, so remove it before signing
+        assertion.getSaml1().setConditions(null);
+        String rstr = createSamlToken(assertion, "mystskey", true);
+        Assertions.assertFalse(rstr.contains("Conditions"));
+
+        configurator = null;
+        FedizResponse wfRes = new FederationProcessorImpl().processRequest(createSigninRequest(rstr),
+            getFederationConfigurator().getFedizContext("ROOT"));
+
+        Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+        Assertions.assertEquals(TEST_RSTR_ISSUER, wfRes.getIssuer(), "Issuer wrong");
+        Assertions.assertEquals(2, wfRes.getRoles().size());
+        Assertions.assertNull(wfRes.getAudience());
+        Assertions.assertNull(wfRes.getTokenCreated());
+        Assertions.assertNull(wfRes.getTokenExpires());
+    }
+
+    /**
      * The (unsigned) RSTR Lifetime must not extend the expiry of the (signed) token, or shorten the
      * time the token is kept in the replay cache
      */
