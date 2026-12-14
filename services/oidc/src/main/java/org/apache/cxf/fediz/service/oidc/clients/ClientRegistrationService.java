@@ -358,8 +358,11 @@ public class ClientRegistrationService {
         try {
             // CSRF
             checkCSRFToken(csrfToken);
-            // checkSecurityContext();
+            checkSecurityContext();
             Client client = getRegisteredClient(clientId);
+            if (client == null) {
+                throw new InvalidRegistrationException("The client id is invalid");
+            }
 
             // Client Name
             if (StringUtils.isEmpty(appName)) {
