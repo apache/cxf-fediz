@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Random;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 
@@ -74,6 +75,29 @@ public class CompressionUtilsTest {
         byte[] deflated = deflate("<samlp:Response>test</samlp:Response>".getBytes(StandardCharsets.UTF_8));
         byte[] truncated = Arrays.copyOf(deflated, deflated.length / 2);
         Assertions.assertThrows(DataFormatException.class, () -> CompressionUtils.inflate(truncated));
+    }
+
+    @Test
+    public void testDeflateRoundTripTinyInputs() throws Exception {
+        for (boolean nowrap : new boolean[] {true, false}) {
+            for (int size = 0; size <= 16; size++) {
+                byte[] original = new byte[size];
+                for (int i = 0; i < size; i++) {
+                    original[i] = (byte) ('a' + i);
+                }
+                byte[] deflated = CompressionUtils.deflate(original, nowrap);
+                byte[] inflated = readAll(CompressionUtils.inflate(deflated, nowrap));
+                Assertions.assertArrayEquals(original, inflated, "size=" + size + ", nowrap=" + nowrap);
+            }
+        }
+    }
+
+    @Test
+    public void testDeflateRoundTripLargeInput() throws Exception {
+        byte[] original = new byte[100000];
+        new Random(42).nextBytes(original);
+        byte[] inflated = readAll(CompressionUtils.inflate(CompressionUtils.deflate(original)));
+        Assertions.assertArrayEquals(original, inflated);
     }
 
     private static byte[] deflate(byte[] data) {
