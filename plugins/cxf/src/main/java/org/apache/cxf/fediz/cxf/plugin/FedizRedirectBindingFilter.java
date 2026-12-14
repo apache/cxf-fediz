@@ -30,9 +30,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.UUID;
 
-import javax.servlet.ServletOutputStream;
 import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 import javax.ws.rs.HttpMethod;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerResponseContext;
@@ -49,6 +47,7 @@ import org.w3c.dom.Document;
 import org.apache.cxf.fediz.core.FederationConstants;
 import org.apache.cxf.fediz.core.RequestState;
 import org.apache.cxf.fediz.core.SAMLSSOConstants;
+import org.apache.cxf.fediz.core.SecurityTokenThreadLocal;
 import org.apache.cxf.fediz.core.config.FederationProtocol;
 import org.apache.cxf.fediz.core.config.FedizContext;
 import org.apache.cxf.fediz.core.config.SAMLProtocol;
@@ -83,6 +82,9 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
     private boolean redirectOnInitialSignIn;
 
     public void filter(ContainerRequestContext context) {
+        // Never let a token left on this (pooled) worker thread by an earlier request leak into this one
+        SecurityTokenThreadLocal.setToken(null);
+
         Message m = JAXRSUtils.getCurrentMessage();
         FedizContext fedConfig = getFedizContext(m);
 
@@ -107,7 +109,7 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
         }
 
         // See if it is a Logout request first
-        if (isLogoutRequest(context, fedConfig, m, params) || isSignoutCleanupRequest(fedConfig, m, params)) {
+        if (isLogoutRequest(context, fedConfig, m, params) || isSignoutCleanupRequest(context, fedConfig, m, params)) {
             return;
         } else if (checkSecurityContext(fedConfig, m, params)) {
             return;
@@ -380,7 +382,8 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
         return false;
     }
 
-    private boolean isSignoutCleanupRequest(FedizContext fedConfig, Message m, MultivaluedMap<String, String> params) {
+    private boolean isSignoutCleanupRequest(ContainerRequestContext context, FedizContext fedConfig,
+                                            Message m, MultivaluedMap<String, String> params) {
 
         boolean signoutCleanup = false;
         if (params != null && fedConfig.getProtocol() instanceof FederationProtocol
@@ -397,25 +400,21 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
             LOG.debug("SignOutCleanup action...");
             cleanupContext(m);
 
-            HttpServletResponse response = messageContext.getHttpServletResponse();
-            try {
-                final ServletOutputStream responseOutputStream = response.getOutputStream();
-                InputStream inputStream = this.getClass().getClassLoader().getResourceAsStream("logout.jpg");
+            // Abort the request here: the sign-out cleanup is answered by the filter alone and must
+            // never reach the (protected) resource method, as the caller is not authenticated
+            ResponseBuilder response = Response.ok();
+            try (InputStream inputStream =
+                     this.getClass().getClassLoader().getResourceAsStream("logout.jpg")) {
                 if (inputStream == null) {
                     LOG.warn("Could not write logout.jpg");
-                    return true;
+                } else {
+                    response.entity(IOUtils.readBytesFromStream(inputStream)).type("image/jpeg");
                 }
-                int read;
-                byte[] buf = new byte[1024];
-                while ((read = inputStream.read(buf)) != -1) {
-                    responseOutputStream.write(buf, 0, read);
-                }
-                inputStream.close();
-                responseOutputStream.flush();
-            } catch (Exception ex) {
+            } catch (IOException ex) {
                 LOG.debug(ex.getMessage(), ex);
                 throw ExceptionUtils.toInternalServerErrorException(ex, null);
             }
+            context.abortWith(response.build());
 
             return true;
         }
@@ -505,6 +504,9 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
     @Override
     public void filter(ContainerRequestContext requestContext, ContainerResponseContext responseContext)
             throws IOException {
+        // The request has been processed: drop the login token from this worker thread
+        SecurityTokenThreadLocal.setToken(null);
+
         String tokenContext = (String)requestContext.getProperty(SECURITY_CONTEXT_TOKEN);
         if (tokenContext != null) {
             responseContext.getHeaders().add(HttpHeaders.SET_COOKIE, tokenContext);
