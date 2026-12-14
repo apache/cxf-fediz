@@ -209,8 +209,9 @@ public final class CertsUtils {
     private static X509Certificate parseCertificate(String certificate)
         throws CertificateException, IOException {
 
-        //before decoding we need to get rid off the prefix and suffix
-        byte[] decoded = Base64.getDecoder().decode(certificate.replaceAll("-----BEGIN CERTIFICATE-----", "").
+        // Before decoding we need to get rid of the prefix and suffix. The MIME decoder ignores
+        // line breaks (and other non-Base64 characters), so a multi-line PEM can be parsed.
+        byte[] decoded = Base64.getMimeDecoder().decode(certificate.replaceAll("-----BEGIN CERTIFICATE-----", "").
                                         replaceAll("-----END CERTIFICATE-----", ""));
 
         try (InputStream is = new ByteArrayInputStream(decoded)) {
