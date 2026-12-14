@@ -200,19 +200,20 @@ public class LogoutHandler implements RequestHandler<Boolean> {
     }
 
     protected void writeLogoutImage(HttpServletResponse response) {
-        InputStream inputStream = this.getClass().getClassLoader().getResourceAsStream("logout.jpg");
-        if (inputStream == null) {
-            LOG.warn("Could not write logout.jpg");
-            return;
-        }
-        byte[] buf = new byte[1024];
-        try (ServletOutputStream responseOutputStream = response.getOutputStream()) {
-            response.setContentType("image/jpeg");
-            int read;
-            while ((read = inputStream.read(buf)) != -1) {
-                responseOutputStream.write(buf, 0, read);
+        try (InputStream inputStream = this.getClass().getClassLoader().getResourceAsStream("logout.jpg")) {
+            if (inputStream == null) {
+                LOG.warn("Could not write logout.jpg");
+                return;
             }
-            responseOutputStream.flush();
+            byte[] buf = new byte[1024];
+            try (ServletOutputStream responseOutputStream = response.getOutputStream()) {
+                response.setContentType("image/jpeg");
+                int read;
+                while ((read = inputStream.read(buf)) != -1) {
+                    responseOutputStream.write(buf, 0, read);
+                }
+                responseOutputStream.flush();
+            }
         } catch (IOException e) {
             LOG.error("Could not send logout image: {}", e.getMessage());
         }
