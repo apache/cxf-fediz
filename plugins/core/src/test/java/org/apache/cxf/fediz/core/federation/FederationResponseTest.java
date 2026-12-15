@@ -378,7 +378,58 @@ public class FederationResponseTest {
         Assertions.assertEquals(tokenExpires, wfProc.getReplayCacheExpires());
     }
 
+    /**
+     * Both children of the RSTR Lifetime are optional: a Lifetime with only an Expires child must be accepted
+     */
+    @org.junit.jupiter.api.Test
+    public void validateRSTRLifetimeWithoutCreated() throws Exception {
+        Instant lifetimeExpires = Instant.now().plusSeconds(60);
+        String rstr = createSamlTokenWithLifetime(
+            "<wsu:Expires>" + lifetimeExpires.truncatedTo(ChronoUnit.SECONDS) + "</wsu:Expires>");
+
+        FedizResponse wfRes = new FederationProcessorImpl().processRequest(createSigninRequest(rstr),
+                                                                           getRootContext());
+
+        Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+        Assertions.assertEquals(lifetimeExpires.truncatedTo(ChronoUnit.SECONDS), wfRes.getTokenExpires());
+    }
+
+    /**
+     * Both children of the RSTR Lifetime are optional: a Lifetime with only a Created child must be accepted
+     */
+    @org.junit.jupiter.api.Test
+    public void validateRSTRLifetimeWithoutExpires() throws Exception {
+        String rstr = createSamlTokenWithLifetime(
+            "<wsu:Created>" + Instant.now().truncatedTo(ChronoUnit.SECONDS) + "</wsu:Created>");
+        Instant tokenExpires = getAssertionExpiry(rstr);
+
+        FedizResponse wfRes = new FederationProcessorImpl().processRequest(createSigninRequest(rstr),
+                                                                           getRootContext());
+
+        Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+        Assertions.assertEquals(tokenExpires, wfRes.getTokenExpires());
+    }
+
+    @org.junit.jupiter.api.Test
+    public void validateRSTRLifetimeInvalidDate() throws Exception {
+        String rstr = createSamlTokenWithLifetime("<wsu:Expires>not-a-date</wsu:Expires>");
+
+        FedizProcessor wfProc = new FederationProcessorImpl();
+        try {
+            wfProc.processRequest(createSigninRequest(rstr), getRootContext());
+            fail("Failure expected on an unparseable RSTR Lifetime");
+        } catch (ProcessingException ex) {
+            Assertions.assertEquals(TYPE.INVALID_REQUEST, ex.getType());
+        }
+    }
+
     private String createSamlTokenWithLifetime(Instant created, Instant expires) throws Exception {
+        return createSamlTokenWithLifetime(
+            "<wsu:Created>" + created.truncatedTo(ChronoUnit.SECONDS) + "</wsu:Created>"
+            + "<wsu:Expires>" + expires.truncatedTo(ChronoUnit.SECONDS) + "</wsu:Expires>");
+    }
+
+    private String createSamlTokenWithLifetime(String lifetimeContent) throws Exception {
         SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
         callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
         callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
@@ -399,10 +450,7 @@ public class FederationResponseTest {
             + "<RequestSecurityTokenResponse "
             +   "xmlns=\"http://docs.oasis-open.org/ws-sx/ws-trust/200512\" "
             +   "xmlns:wsu=\"" + WSConstants.WSU_NS + "\">"
-            +   "<Lifetime>"
-            +     "<wsu:Created>" + created.truncatedTo(ChronoUnit.SECONDS) + "</wsu:Created>"
-            +     "<wsu:Expires>" + expires.truncatedTo(ChronoUnit.SECONDS) + "</wsu:Expires>"
-            +   "</Lifetime>"
+            +   "<Lifetime>" + lifetimeContent + "</Lifetime>"
             +   "<RequestedSecurityToken>"
             +   "</RequestedSecurityToken>"
             + "</RequestSecurityTokenResponse>";

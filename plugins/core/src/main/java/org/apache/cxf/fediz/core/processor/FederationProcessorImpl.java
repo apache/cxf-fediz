@@ -176,16 +176,18 @@ public class FederationProcessorImpl extends AbstractFedizProcessor {
             lifeTime = processLifeTime(lifetimeElem);
 
             Instant rightNow = Instant.now();
-            if (rightNow.isAfter(lifeTime.getExpires())) {
+            if (lifeTime.getExpires() != null && rightNow.isAfter(lifeTime.getExpires())) {
                 LOG.warn("RSTR Lifetime expired");
                 throw new ProcessingException(TYPE.TOKEN_EXPIRED);
             }
-            DateTime currentTime = new DateTime();
-            DateTime validFrom = new DateTime(Date.from(lifeTime.created));
-            currentTime = currentTime.plusSeconds(config.getMaximumClockSkew().intValue());
-            if (validFrom.isAfter(currentTime)) {
-                LOG.debug("RSTR Lifetime not yet valid");
-                throw new ProcessingException(TYPE.TOKEN_INVALID);
+            if (lifeTime.getCreated() != null) {
+                DateTime currentTime = new DateTime();
+                DateTime validFrom = new DateTime(Date.from(lifeTime.getCreated()));
+                currentTime = currentTime.plusSeconds(config.getMaximumClockSkew().intValue());
+                if (validFrom.isAfter(currentTime)) {
+                    LOG.debug("RSTR Lifetime not yet valid");
+                    throw new ProcessingException(TYPE.TOKEN_INVALID);
+                }
             }
         }
 
@@ -315,16 +317,25 @@ public class FederationProcessorImpl extends AbstractFedizProcessor {
     }
 
     private LifeTime processLifeTime(Element lifetimeElem) throws ProcessingException {
+        // Both the Created and the Expires child elements are optional
         Element createdElem = DOMUtils.getFirstChildWithName(lifetimeElem, WSConstants.WSU_NS,
                                                              WSConstants.CREATED_LN);
-
-        ZonedDateTime createdDateTime = ZonedDateTime.parse(DOMUtils.getContent(createdElem));
-
         Element expiresElem = DOMUtils.getFirstChildWithName(lifetimeElem, WSConstants.WSU_NS,
                                                              WSConstants.EXPIRES_LN);
-        ZonedDateTime expiresDateTime = ZonedDateTime.parse(DOMUtils.getContent(expiresElem));
 
-        return new LifeTime(createdDateTime.toInstant(), expiresDateTime.toInstant());
+        return new LifeTime(parseLifeTimeInstant(createdElem), parseLifeTimeInstant(expiresElem));
+    }
+
+    private static Instant parseLifeTimeInstant(Element elem) throws ProcessingException {
+        if (elem == null) {
+            return null;
+        }
+        try {
+            return ZonedDateTime.parse(DOMUtils.getContent(elem)).toInstant();
+        } catch (RuntimeException ex) {
+            LOG.warn("Failed to parse the RSTR Lifetime: {}", ex.getMessage());
+            throw new ProcessingException(TYPE.INVALID_REQUEST);
+        }
     }
 
     public static class LifeTime {
