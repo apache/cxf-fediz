@@ -311,23 +311,33 @@ public class SAMLSSOResponseValidator {
     }
 
 
+    /**
+     * Multiple AudienceRestrictions have AND semantics (SAML 2.0 Core, section 2.5.1.4): appliesTo must be
+     * contained in every AudienceRestriction. An AudienceRestriction without an Audience matches nothing.
+     */
     private boolean matchSaml2AudienceRestriction(
         String appliesTo, List<AudienceRestriction> audienceRestrictions
     ) {
-        boolean found = false;
-        if (audienceRestrictions != null && !audienceRestrictions.isEmpty()) {
-            for (AudienceRestriction audienceRestriction : audienceRestrictions) {
-                if (audienceRestriction.getAudiences() != null) {
-                    for (org.opensaml.saml.saml2.core.Audience audience : audienceRestriction.getAudiences()) {
-                        if (appliesTo.equals(audience.getAudienceURI())) {
-                            return true;
-                        }
-                    }
+        if (audienceRestrictions == null || audienceRestrictions.isEmpty()) {
+            return false;
+        }
+        for (AudienceRestriction audienceRestriction : audienceRestrictions) {
+            if (!containsAudience(appliesTo, audienceRestriction)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean containsAudience(String appliesTo, AudienceRestriction audienceRestriction) {
+        if (audienceRestriction != null && audienceRestriction.getAudiences() != null) {
+            for (org.opensaml.saml.saml2.core.Audience audience : audienceRestriction.getAudiences()) {
+                if (audience != null && appliesTo.equals(audience.getAudienceURI())) {
+                    return true;
                 }
             }
         }
-
-        return found;
+        return false;
     }
 
     public String getIssuerIDP() {

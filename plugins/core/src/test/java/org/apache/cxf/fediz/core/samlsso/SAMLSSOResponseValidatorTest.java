@@ -19,7 +19,9 @@
 
 package org.apache.cxf.fediz.core.samlsso;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -53,6 +55,7 @@ public class SAMLSSOResponseValidatorTest {
 
     private static final String TEST_REQUEST_URL = "https://localhost/fedizhelloworld/";
     private static final String TEST_IDP_ISSUER = "http://url_to_the_issuer";
+    private static final String TEST_OTHER_SP = "https://localhost/other-sp/";
 
     @BeforeAll
     public static void init() {
@@ -101,6 +104,39 @@ public class SAMLSSOResponseValidatorTest {
     }
 
     @Test
+    public void testMultipleAudienceRestrictionsIncludingSP() throws Exception {
+        Response response = createResponse(Arrays.asList(
+            audienceRestriction(TEST_REQUEST_URL), audienceRestriction(TEST_OTHER_SP, TEST_REQUEST_URL)));
+        try (ReplayCache replayCache = new MemoryReplayCache()) {
+            createValidator(replayCache).validateSamlResponse(response, true);
+        }
+    }
+
+    @Test
+    public void testSecondAudienceRestrictionExcludesSP() throws Exception {
+        // Multiple AudienceRestrictions have AND semantics - the second one does not include this SP
+        Response response = createResponse(Arrays.asList(
+            audienceRestriction(TEST_REQUEST_URL), audienceRestriction(TEST_OTHER_SP)));
+        try (ReplayCache replayCache = new MemoryReplayCache()) {
+            SAMLSSOResponseValidator validator = createValidator(replayCache);
+            Assertions.assertThrows(WSSecurityException.class,
+                () -> validator.validateSamlResponse(response, true));
+        }
+    }
+
+    @Test
+    public void testEmptyAudienceRestrictionAlongsideMatchingOne() throws Exception {
+        // An empty AudienceRestriction matches no audience, so it must not be ignored
+        Response response = createResponse(Arrays.asList(
+            audienceRestriction(TEST_REQUEST_URL), new AudienceRestrictionBean()));
+        try (ReplayCache replayCache = new MemoryReplayCache()) {
+            SAMLSSOResponseValidator validator = createValidator(replayCache);
+            Assertions.assertThrows(WSSecurityException.class,
+                () -> validator.validateSamlResponse(response, true));
+        }
+    }
+
+    @Test
     public void testKnownIssuerMatching() {
         String idp = "https://idp.example.com:9443/fediz-idp/saml/up";
         // Exact match and base URLs of the IdP address ending at a path boundary
@@ -132,7 +168,17 @@ public class SAMLSSOResponseValidatorTest {
         return validator;
     }
 
+    private static AudienceRestrictionBean audienceRestriction(String... audiences) {
+        AudienceRestrictionBean audienceRestriction = new AudienceRestrictionBean();
+        audienceRestriction.getAudienceURIs().addAll(Arrays.asList(audiences));
+        return audienceRestriction;
+    }
+
     private static Response createResponse() throws Exception {
+        return createResponse(Collections.singletonList(audienceRestriction(TEST_REQUEST_URL)));
+    }
+
+    private static Response createResponse(List<AudienceRestrictionBean> audienceRestrictions) throws Exception {
         String requestId = UUID.randomUUID().toString();
 
         SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
@@ -143,9 +189,7 @@ public class SAMLSSOResponseValidatorTest {
         callbackHandler.setSubjectName("alice");
 
         ConditionsBean cp = new ConditionsBean();
-        AudienceRestrictionBean audienceRestriction = new AudienceRestrictionBean();
-        audienceRestriction.getAudienceURIs().add(TEST_REQUEST_URL);
-        cp.setAudienceRestrictions(Collections.singletonList(audienceRestriction));
+        cp.setAudienceRestrictions(audienceRestrictions);
         callbackHandler.setConditions(cp);
 
         SubjectConfirmationDataBean subjectConfirmationData = new SubjectConfirmationDataBean();
