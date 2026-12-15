@@ -41,6 +41,7 @@ import org.apache.cxf.fediz.core.spi.RealmCallback;
 import org.apache.cxf.fediz.core.spi.ReplyCallback;
 import org.apache.cxf.fediz.core.spi.SignInQueryCallback;
 import org.apache.cxf.fediz.core.util.StringUtils;
+import org.apache.wss4j.common.cache.ReplayCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -90,18 +91,20 @@ public abstract class AbstractFedizProcessor implements FedizProcessor {
         // Check whether token already used for signin
         if (tokenId != null && config.isDetectReplayedTokens()) {
             // Check whether token has already been processed once, prevent
-            // replay attack
-            if (!config.getTokenReplayCache().contains(tokenId)) {
-                // not cached
-                if (expires != null) {
-                    config.getTokenReplayCache().add(tokenId, expires);
-                } else {
-                    config.getTokenReplayCache().add(tokenId);
+            // replay attack. The check and the add must be atomic, as otherwise two concurrent
+            // requests with the same token could both find it not cached and both be accepted.
+            ReplayCache replayCache = config.getTokenReplayCache();
+            synchronized (replayCache) {
+                if (replayCache.contains(tokenId)) {
+                    LOG.error("Replay attack with token id: " + tokenId);
+                    throw new ProcessingException("Replay attack with token id: "
+                            + tokenId, TYPE.TOKEN_REPLAY);
                 }
-            } else {
-                LOG.error("Replay attack with token id: " + tokenId);
-                throw new ProcessingException("Replay attack with token id: "
-                        + tokenId, TYPE.TOKEN_REPLAY);
+                if (expires != null) {
+                    replayCache.add(tokenId, expires);
+                } else {
+                    replayCache.add(tokenId);
+                }
             }
         }
     }
