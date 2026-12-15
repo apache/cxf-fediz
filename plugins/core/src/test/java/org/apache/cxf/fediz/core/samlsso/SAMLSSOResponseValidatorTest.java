@@ -88,6 +88,19 @@ public class SAMLSSOResponseValidatorTest {
     }
 
     @Test
+    public void testAuthnStatementWithoutSubject() throws Exception {
+        Response response = createResponse();
+        response.getAssertions().get(0).setSubject(null);
+        try (ReplayCache replayCache = new MemoryReplayCache()) {
+            SAMLSSOResponseValidator validator = createValidator(replayCache);
+
+            // An assertion with an AuthnStatement but no Subject is not a valid authentication assertion
+            Assertions.assertThrows(WSSecurityException.class,
+                () -> validator.validateSamlResponse(response, true));
+        }
+    }
+
+    @Test
     public void testKnownIssuerMatching() {
         String idp = "https://idp.example.com:9443/fediz-idp/saml/up";
         // Exact match and base URLs of the IdP address ending at a path boundary

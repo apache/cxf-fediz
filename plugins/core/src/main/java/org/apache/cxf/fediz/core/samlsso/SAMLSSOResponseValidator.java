@@ -219,7 +219,7 @@ public class SAMLSSOResponseValidator {
     private boolean validateAuthenticationSubject(
         org.opensaml.saml.saml2.core.Subject subject, String id, boolean postBinding
     ) throws WSSecurityException {
-        if (subject.getSubjectConfirmations() == null) {
+        if (subject == null || subject.getSubjectConfirmations() == null) {
             return false;
         }
 
