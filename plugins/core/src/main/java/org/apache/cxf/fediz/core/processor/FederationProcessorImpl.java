@@ -255,22 +255,29 @@ public class FederationProcessorImpl extends AbstractFedizProcessor {
                 canHandle = validator.canHandleToken(token);
             }
             if (canHandle) {
+                // The first validator that can handle the token decides: a validation failure is final and
+                // does not fall through to the next validator
+                TokenValidatorResponse response;
                 try {
                     TokenValidatorRequest validatorRequest = new TokenValidatorRequest(token, certs);
-                    return validator.validateAndProcessToken(validatorRequest, config);
+                    response = validator.validateAndProcessToken(validatorRequest, config);
                 } catch (ProcessingException ex) {
                     throw ex;
                 } catch (Exception ex) {
                     LOG.warn("Failed to validate token", ex);
                     throw new ProcessingException(TYPE.TOKEN_INVALID);
                 }
-            } else {
-                LOG.warn("No security token validator found for '" + tokenType + "'");
-                throw new ProcessingException(TYPE.BAD_REQUEST);
+                if (response == null) {
+                    LOG.warn("No token validation response was available");
+                    throw new ProcessingException(TYPE.BAD_REQUEST);
+                }
+                return response;
             }
         }
 
-        return null;
+        LOG.warn("No security token validator found for '"
+                 + (tokenType != null ? tokenType : token.getLocalName()) + "'");
+        throw new ProcessingException(TYPE.BAD_REQUEST);
     }
 
     private Element decryptEncryptedRST(Element encryptedRST, FedizContext config) throws ProcessingException {
