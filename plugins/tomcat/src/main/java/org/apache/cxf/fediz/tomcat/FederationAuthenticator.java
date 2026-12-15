@@ -432,6 +432,14 @@ public class FederationAuthenticator extends FormAuthenticator {
         if (session != null) {
 
             FedizResponse wfRes = (FedizResponse)session.getNote(FEDERATION_NOTE);
+            if (wfRes == null) {
+                // Session notes are not serialized, so the note can be missing although there is a principal
+                // (SingleSignOn valve, session persistence or clustering). Treat it as invalid: re-authenticate
+                LOG.debug("No federation response found in the session. Clean up and redirect");
+                session.setPrincipal(null);
+                request.getSession().removeAttribute(SECURITY_TOKEN);
+                return false;
+            }
             Instant tokenExpires = wfRes.getTokenExpires();
             if (tokenExpires == null) {
                 LOG.debug("Token doesn't expire");
