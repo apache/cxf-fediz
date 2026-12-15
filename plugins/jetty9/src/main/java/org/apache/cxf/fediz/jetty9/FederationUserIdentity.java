@@ -59,7 +59,11 @@ public class FederationUserIdentity implements UserIdentity {
 
     public boolean isUserInRole(String role, Scope scope) {
         if (scope != null && scope.getRoleRefMap() != null) {
-            role = scope.getRoleRefMap().get(role);
+            // Keep the original role if there is no security-role-ref mapping for it
+            String mappedRole = scope.getRoleRefMap().get(role);
+            if (mappedRole != null) {
+                role = mappedRole;
+            }
         }
 
         if (this.roles != null) {
