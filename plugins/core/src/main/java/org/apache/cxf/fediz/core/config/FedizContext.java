@@ -241,7 +241,12 @@ public class FedizContext implements Closeable {
 
     }
 
-    public ReplayCache getTokenReplayCache() throws ProcessingException {
+    /**
+     * Get the token replay cache, creating it on first use. This is synchronized as the context is shared
+     * by concurrent requests: otherwise two first requests could each create a cache, and the token IDs
+     * recorded in the one that is discarded would be lost (and that cache never closed).
+     */
+    public synchronized ReplayCache getTokenReplayCache() throws ProcessingException {
         if (replayCache != null) {
             return replayCache;
         }
@@ -320,7 +325,7 @@ public class FedizContext implements Closeable {
     }
 
     @Override
-    public void close() throws IOException {
+    public synchronized void close() throws IOException {
         if (replayCache != null) {
             replayCache.close();
         }

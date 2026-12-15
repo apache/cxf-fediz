@@ -264,12 +264,15 @@ public class SAMLSSOResponseValidator {
 
         // Need to keep bearer assertion IDs based on NotOnOrAfter to detect replay attacks
         if (postBinding && replayCache != null) {
-            if (replayCache.contains(id)) {
-                LOG.debug("Replay attack with token id: " + id);
-                throw new WSSecurityException(WSSecurityException.ErrorCode.FAILURE, "invalidSAMLsecurity");
+            // The check and the add must be atomic, so that concurrent requests can't both pass
+            synchronized (replayCache) {
+                if (replayCache.contains(id)) {
+                    LOG.debug("Replay attack with token id: " + id);
+                    throw new WSSecurityException(WSSecurityException.ErrorCode.FAILURE, "invalidSAMLsecurity");
+                }
+                Instant expires = subjectConfData.getNotOnOrAfter().toDate().toInstant();
+                replayCache.add(id, expires);
             }
-            Instant expires = subjectConfData.getNotOnOrAfter().toDate().toInstant();
-            replayCache.add(id, expires);
         }
 
         // Check address
