@@ -117,7 +117,12 @@ public class FedizSignatureTrustValidator implements Validator {
         if (certs != null && certs.length > 0) {
             validateCertificates(certs);
             verifyTrustInCerts(certs, crypto, data, data.isRevocationEnabled());
-            if (signatureTrustType.equals(TrustType.CHAIN_TRUST_CONSTRAINTS)) {
+            if (signatureTrustType.equals(TrustType.PEER_TRUST)) {
+                // Peer trust: the signing certificate itself (not just its issuer) must be in the
+                // keystore or truststore
+                verifySigningCertInStore(certs[0], crypto);
+                return credential;
+            } else if (signatureTrustType.equals(TrustType.CHAIN_TRUST_CONSTRAINTS)) {
                 if (matches(certs[0])) {
                     return credential;
                 } else {
@@ -184,6 +189,22 @@ public class FedizSignatureTrustValidator implements Validator {
         LOG.debug(
             "Certificate path has been verified for certificate with subject {}", subjectString
         );
+    }
+
+    /**
+     * Check that the signing certificate is present in the keystore or truststore of the Crypto
+     * instance (matched by public key), as required for peer trust.
+     * @throws WSSecurityException if the certificate is not in the keystore or truststore
+     */
+    protected void verifySigningCertInStore(X509Certificate cert, Crypto crypto)
+        throws WSSecurityException {
+        try {
+            crypto.verifyTrust(cert.getPublicKey());
+        } catch (WSSecurityException ex) {
+            LOG.debug("Peer trust: certificate with subject {} is not in the keystore or truststore",
+                      cert.getSubjectX500Principal().getName());
+            throw ex;
+        }
     }
 
     /**
