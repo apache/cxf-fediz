@@ -152,7 +152,9 @@ public class SAMLTokenValidator implements TokenValidator {
 
             boolean doNotEnforceAssertionsSigned = !request.isEnforceTokenSigned();
 
-            boolean trusted = doNotEnforceAssertionsSigned;
+            // Only set once the Assertion has passed the checks below: a signed Assertion must be trusted
+            // whether or not a signature is required, and an unsigned one is only accepted if that is allowed
+            boolean trusted = false;
             String assertionIssuer = assertion.getIssuerString();
 
             if (!doNotEnforceAssertionsSigned && !assertion.isSigned()) {
@@ -239,6 +241,8 @@ public class SAMLTokenValidator implements TokenValidator {
                         }
                     }
                 }
+            } else if (doNotEnforceAssertionsSigned) {
+                trusted = validateUnsignedAssertion(assertion, config);
             }
 
             if (!trusted) {
@@ -287,6 +291,19 @@ public class SAMLTokenValidator implements TokenValidator {
             LOG.error("Security token validation failed", ex);
             throw new ProcessingException(TYPE.TOKEN_INVALID);
         }
+    }
+
+    /**
+     * An unsigned Assertion is allowed (for example an EncryptedAssertion in a SAML SSO Response, if so
+     * configured). There is no signature trust validation to check its Conditions, so check them here.
+     */
+    private boolean validateUnsignedAssertion(SamlAssertionWrapper assertion, FedizContext config)
+        throws WSSecurityException, ProcessingException {
+        if (!isConditionValid(assertion, config.getMaximumClockSkew().intValue())) {
+            LOG.warn("Security token expired");
+            throw new ProcessingException(TYPE.TOKEN_EXPIRED);
+        }
+        return true;
     }
 
     protected List<Claim> parseRoleClaim(FedizContext config, List<Claim> claims) {
