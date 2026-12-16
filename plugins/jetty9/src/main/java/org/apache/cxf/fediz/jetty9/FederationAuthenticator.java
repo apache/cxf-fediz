@@ -265,13 +265,18 @@ public class FederationAuthenticator extends LoginAuthenticator {
             return Authentication.SEND_FAILURE;
         } else {
             // Check the received wctx/RelayState matches the saved value before processing the token, so that
-            // a token sent with the wrong context isn't validated (or added to the replay cache)
-            RequestState requestState = (RequestState) session.getAttribute(J_CONTEXT);
+            // a token sent with the wrong context isn't validated (or added to the replay cache). The saved
+            // value is removed once it matches, so that it can only be used for a single sign-in attempt
+            RequestState requestState;
             String state = getState(request);
-            if (requestState == null || !requestState.getState().equals(state)) {
-                LOG.warn("The received wctx/RelayState parameter does not match the saved value");
-                response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                return Authentication.UNAUTHENTICATED;
+            synchronized (session) {
+                requestState = (RequestState) session.getAttribute(J_CONTEXT);
+                if (requestState == null || !requestState.getState().equals(state)) {
+                    LOG.warn("The received wctx/RelayState parameter does not match the saved value");
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    return Authentication.UNAUTHENTICATED;
+                }
+                session.removeAttribute(J_CONTEXT);
             }
 
             FedizRequest wfReq = new FedizRequest();
@@ -293,15 +298,6 @@ public class FederationAuthenticator extends LoginAuthenticator {
                 // Redirect to original request
                 String nuri;
                 synchronized (session) {
-                    // Check the context
-                    RequestState savedRequestState = (RequestState) session.getAttribute(J_CONTEXT);
-                    String receivedContext = getState(request);
-                    if (savedRequestState == null || !savedRequestState.getState().equals(receivedContext)) {
-                        LOG.warn("The received wctx/RelayState parameter does not match the saved value");
-                        response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                        return Authentication.UNAUTHENTICATED;
-                    }
-
                     nuri = (String) session.getAttribute(J_URI);
 
                     if (nuri == null || nuri.length() == 0) {
