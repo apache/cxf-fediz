@@ -74,7 +74,8 @@ public class LogoutHandler implements RequestHandler<Boolean> {
         //Check for custom logout URL
         String logoutUrl = fedizConfig.getLogoutURL();
         return logoutUrl != null && !logoutUrl.isEmpty()
-            && servletContextPath != null && request.getRequestURI().equals(servletContextPath + logoutUrl);
+            && servletContextPath != null
+            && StringUtils.concatContextPath(servletContextPath, logoutUrl).equals(request.getRequestURI());
     }
 
     @Override

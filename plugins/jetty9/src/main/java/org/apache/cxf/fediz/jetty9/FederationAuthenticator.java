@@ -50,6 +50,7 @@ import org.apache.cxf.fediz.core.processor.FedizProcessorFactory;
 import org.apache.cxf.fediz.core.processor.FedizRequest;
 import org.apache.cxf.fediz.core.processor.FedizResponse;
 import org.apache.cxf.fediz.core.processor.RedirectionResponse;
+import org.apache.cxf.fediz.core.util.StringUtils;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.MimeTypes;
 import org.eclipse.jetty.security.ServerAuthException;
@@ -376,7 +377,8 @@ public class FederationAuthenticator extends LoginAuthenticator {
                     contextName = "/";
                 }
 
-                if (logout || logoutUrl != null && !logoutUrl.isEmpty() && uri.equals(contextName + logoutUrl)) {
+                if (logout || logoutUrl != null && !logoutUrl.isEmpty()
+                    && uri.equals(StringUtils.concatContextPath(contextName, logoutUrl))) {
                     session.invalidate();
 
                     FedizProcessor wfProc =

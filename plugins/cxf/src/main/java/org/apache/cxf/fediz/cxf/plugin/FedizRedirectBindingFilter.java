@@ -294,7 +294,9 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
             signout = true;
         } else if (logoutUrl != null && !logoutUrl.isEmpty()) {
             String requestPath = "/" + context.getUriInfo().getPath();
-            if (requestPath.equals(logoutUrl) || requestPath.equals(logoutUrl + "/")) {
+            // The configured logout URL may or may not start with a "/"
+            String logoutPath = logoutUrl.startsWith("/") ? logoutUrl : "/" + logoutUrl;
+            if (requestPath.equals(logoutPath) || requestPath.equals(logoutPath + "/")) {
                 signout = true;
             }
         }
