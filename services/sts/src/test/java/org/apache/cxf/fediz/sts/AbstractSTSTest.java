@@ -150,6 +150,34 @@ public abstract class AbstractSTSTest {
         return stsClient.requestSecurityToken(endpointUrl);
     }
 
+    protected SecurityToken requestSecurityTokenOnbehalfOfUsernamePassword(String username, String password,
+        String tokenType, String keyType, String realm, String appliesTo, Element supportingToken,
+        Bus bus, TLSClientParameters tlsClientParameters, String baseEndpointUrl)
+        throws Exception {
+        STSClient stsClient = new STSClient(bus);
+
+        String endpointUrl = baseEndpointUrl + realm + "/STSServiceTransportUT";
+        stsClient.setWsdlLocation(endpointUrl + "?wsdl");
+        stsClient.setServiceName("{http://docs.oasis-open.org/ws-sx/ws-trust/200512/}SecurityTokenService");
+        stsClient.setEndpointName("{http://docs.oasis-open.org/ws-sx/ws-trust/200512/}TransportUT_Port");
+
+        HTTPConduit http = (HTTPConduit)stsClient.getClient().getConduit();
+        http.setTlsClientParameters(tlsClientParameters);
+
+        Map<String, Object> properties = new HashMap<>();
+        properties.put(SecurityConstants.USERNAME, username);
+        properties.put(SecurityConstants.PASSWORD, password);
+        properties.put(SecurityConstants.IS_BSP_COMPLIANT, "false");
+
+        stsClient.setProperties(properties);
+        stsClient.setOnBehalfOf(supportingToken);
+        stsClient.setTokenType(tokenType);
+        stsClient.setKeyType(keyType);
+        stsClient.setAddressingNamespace("http://www.w3.org/2005/08/addressing");
+
+        return stsClient.requestSecurityToken(appliesTo);
+    }
+
     protected SecurityToken requestSecurityTokenOnbehalfOf(String tokenType, String keyType, String realm,
         String appliesTo, List<String> claims, Element supportingToken,
         Bus bus, TLSClientParameters tlsClientParameters,

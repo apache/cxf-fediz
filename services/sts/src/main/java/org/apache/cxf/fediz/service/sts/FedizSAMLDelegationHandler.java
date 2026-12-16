@@ -25,15 +25,22 @@ import org.apache.cxf.sts.request.ReceivedToken;
 import org.apache.cxf.sts.token.delegation.TokenDelegationParameters;
 import org.apache.cxf.sts.token.delegation.TokenDelegationResponse;
 import org.apache.wss4j.common.saml.SamlAssertionWrapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The SAML TokenDelegationHandler implementation. It disallows ActAs or OnBehalfOf for
  * all cases apart from the case of a Bearer SAML Token. It differs from the SAMLDelegationHandler
  * in the STS core, in that it doesn't require that the AppliesTo address match an
- * AudienceRestriction address in the token.
+ * AudienceRestriction address in the token. Delegation is only allowed if the caller authenticated
+ * with a TLS client certificate.
  */
 public class FedizSAMLDelegationHandler
     extends org.apache.cxf.sts.token.delegation.SAMLDelegationHandler {
+
+    private static final Logger LOG = LoggerFactory.getLogger(FedizSAMLDelegationHandler.class);
+
+    private boolean requireClientCertificate = true;
 
     @Override
     public boolean canHandleToken(ReceivedToken delegateTarget) {
@@ -41,11 +48,31 @@ public class FedizSAMLDelegationHandler
     }
     @Override
     public TokenDelegationResponse isDelegationAllowed(TokenDelegationParameters tokenParameters) {
+        if (requireClientCertificate
+            && !DelegationUtils.isCallerAuthenticatedWithClientCertificate(tokenParameters)) {
+            LOG.debug("Delegation is not allowed, as the caller did not authenticate with a TLS client certificate");
+            TokenDelegationResponse response = new TokenDelegationResponse();
+            response.setToken(tokenParameters.getToken());
+            return response;
+        }
         return super.isDelegationAllowed(tokenParameters);
     }
     @Override
     protected List<String> getAudienceRestrictions(SamlAssertionWrapper assertion) {
         return Collections.emptyList();
+    }
+
+    public boolean isRequireClientCertificate() {
+        return requireClientCertificate;
+    }
+
+    /**
+     * Whether delegation is only allowed if the caller authenticated with a TLS client certificate.
+     * The default is true. Setting it to false allows any caller that can authenticate to the STS
+     * (e.g. with a username/password or Kerberos) to exchange another user's token for a new token.
+     */
+    public void setRequireClientCertificate(boolean requireClientCertificate) {
+        this.requireClientCertificate = requireClientCertificate;
     }
 
 }

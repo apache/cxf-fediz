@@ -229,4 +229,48 @@ public class ITCrossRealmTest extends AbstractSTSTest {
         bus.shutdown(true);
     }
 
+    /**
+     * OnBehalfOf delegation must not be accepted on the UsernameToken endpoint: a user must not be able
+     * to exchange another user's token for a new token.
+     */
+    @org.junit.jupiter.api.Test
+    public void testOnBehalfOfRejectedOnUsernameTokenEndpoint() throws Exception {
+
+        SpringBusFactory bf = new SpringBusFactory();
+
+        Properties testProps = readTestProperties(ITCrossRealmTest.class, "testRealmAtoRealmB");
+
+        URL busFile = ITCrossRealmTest.class.getResource("sts-client.xml");
+        Bus bus = bf.createBus(busFile.toString());
+        SpringBusFactory.setDefaultBus(bus);
+        SpringBusFactory.setThreadDefaultBus(bus);
+
+        try {
+            TLSClientParameters tlsClientParameters = initTLSClientParameters(testProps, false);
+
+            String stsUrl = testProps.getProperty(PROPERTY_URL);
+            if (stsUrl == null || stsUrl.length() == 0) {
+                stsUrl = "https://localhost:" + String.valueOf(stsHttpsPort) + "/fediz-idp-sts/";
+            }
+            String appliesTo = testProps.getProperty(PROPERTY_APPLIESTO);
+
+            // alice's token
+            SecurityToken aliceToken = requestSecurityTokenUsernamePassword(
+                testProps.getProperty(PROPERTY_USER), testProps.getProperty(PROPERTY_PASSWORD),
+                SAML2_TOKEN_TYPE, BEARER_KEYTYPE, "REALMA", bus, tlsClientParameters, stsUrl);
+            Assertions.assertNotNull(aliceToken.getToken());
+
+            // bob tries to exchange alice's token for a new token
+            try {
+                requestSecurityTokenOnbehalfOfUsernamePassword("bob", "bob", SAML2_TOKEN_TYPE, BEARER_KEYTYPE,
+                    "REALMA", appliesTo, aliceToken.getToken(), bus, tlsClientParameters, stsUrl);
+                Assertions.fail("OnBehalfOf must be rejected on the UsernameToken endpoint");
+            } catch (Exception ex) {
+                // expected
+            }
+        } finally {
+            bus.shutdown(true);
+        }
+    }
+
 }
