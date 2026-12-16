@@ -133,6 +133,12 @@ public class FedizSignatureTrustValidator implements Validator {
             }
         }
         if (publicKey != null) {
+            // A subject constraint can only be checked against a certificate, so a signature that only
+            // carries a public key (e.g. a KeyValue) must not be accepted where subject constraints apply
+            if (signatureTrustType.equals(TrustType.CHAIN_TRUST_CONSTRAINTS) && !subjectDNPatterns.isEmpty()) {
+                LOG.debug("Subject constraints are configured, but the signature has no certificate");
+                throw new WSSecurityException(WSSecurityException.ErrorCode.FAILED_AUTHENTICATION);
+            }
             validatePublicKey(publicKey, crypto);
             return credential;
         }

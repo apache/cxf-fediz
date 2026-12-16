@@ -619,6 +619,62 @@ public class FederationResponseTest {
     }
 
     /**
+     * A token signed with only a bare public key (a KeyValue) in the signature KeyInfo must be rejected
+     * where a subject certificate constraint is configured, as the constraint can't be checked against
+     * a key. With peer trust, the key is still trusted if it matches a stored certificate.
+     */
+    @org.junit.jupiter.api.Test
+    public void testKeyValueSignatureWithSubjectConstraint() throws Exception {
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_RSTR_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+        ConditionsBean cp = new ConditionsBean();
+        AudienceRestrictionBean audienceRestriction = new AudienceRestrictionBean();
+        audienceRestriction.getAudienceURIs().add(TEST_AUDIENCE);
+        cp.setAudienceRestrictions(Collections.singletonList(audienceRestriction));
+        callbackHandler.setConditions(cp);
+
+        SAMLCallback samlCallback = new SAMLCallback();
+        SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
+        SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
+        String rstr = createSamlToken(assertion, "mystskey", true, STSUtil.SAMPLE_RSTR_COLL_MSG, true);
+        Assertions.assertTrue(rstr.contains("KeyValue"));
+
+        // The signing certificate doesn't match the subject constraint (".*CN=www.sts2.com.*")
+        FedizRequest wfReq = new FedizRequest();
+        wfReq.setAction(FederationConstants.ACTION_SIGNIN);
+        wfReq.setResponseToken(rstr);
+        configurator = null;
+        FedizContext config = getFederationConfigurator().getFedizContext("CHAIN_TRUST2");
+        try {
+            new FederationProcessorImpl().processRequest(wfReq, config);
+            Assertions.fail("Processing must fail as a KeyValue can't be checked against the subject constraint");
+        } catch (ProcessingException ex) {
+            Assertions.assertEquals(TYPE.ISSUER_NOT_TRUSTED, ex.getType());
+        }
+
+        // The signing certificate matches the subject constraint (".*CN=www.sts.com.*"), but the signature
+        // doesn't contain it
+        configurator = null;
+        config = getFederationConfigurator().getFedizContext("CHAIN_TRUST");
+        try {
+            new FederationProcessorImpl().processRequest(wfReq, config);
+            Assertions.fail("Processing must fail as a KeyValue can't be checked against the subject constraint");
+        } catch (ProcessingException ex) {
+            Assertions.assertEquals(TYPE.ISSUER_NOT_TRUSTED, ex.getType());
+        }
+
+        // Peer trust: the key matches a certificate in the truststore
+        configurator = null;
+        config = getFederationConfigurator().getFedizContext("ROOT");
+        FedizResponse wfRes = new FederationProcessorImpl().processRequest(wfReq, config);
+        Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+        configurator = null;
+    }
+
+    /**
      * Validate SAML 2 token which includes the role attribute with 2 values
      * Roles are encoded as a multi-value saml attribute
      * Not RequestedSecurityTokenCollection in this test, default in all others
@@ -2099,6 +2155,16 @@ public class FederationResponseTest {
 
     private String createSamlToken(SamlAssertionWrapper assertion, String alias, boolean sign, String rstr)
         throws IOException, UnsupportedCallbackException, WSSecurityException, Exception {
+        return createSamlToken(assertion, alias, sign, rstr, false);
+    }
+
+    /**
+     * @param sendKeyValue whether the signature KeyInfo contains the bare public key (a KeyValue) rather
+     *        than the certificate
+     */
+    private String createSamlToken(SamlAssertionWrapper assertion, String alias, boolean sign, String rstr,
+                                   boolean sendKeyValue)
+        throws IOException, UnsupportedCallbackException, WSSecurityException, Exception {
         WSPasswordCallback[] cb = {
             new WSPasswordCallback(alias, WSPasswordCallback.SIGNATURE)
         };
@@ -2106,7 +2172,7 @@ public class FederationResponseTest {
         String password = cb[0].getPassword();
 
         if (sign) {
-            assertion.signAssertion(alias, password, crypto, false);
+            assertion.signAssertion(alias, password, crypto, sendKeyValue);
         }
         Document doc = STSUtil.toSOAPPart(rstr);
         Element token = assertion.toDOM(doc);
