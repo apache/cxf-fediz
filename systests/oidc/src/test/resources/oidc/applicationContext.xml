@@ -259,7 +259,11 @@
     <!-- Access Token Introspection service -->
     <bean id="accessTokenIntrospectionService" class="org.apache.cxf.rs.security.oauth2.services.TokenIntrospectionService">
         <property name="dataProvider" ref="oauthProvider"/>
-        <property name="blockUnauthorizedRequests" value="false"/> 
+        <!-- Callers must authenticate as a confidential client (RFC 7662, section 2.1) -->
+        <property name="blockUnauthorizedRequests" value="true"/>
+    </bean>
+    <bean id="introspectionClientAuthFilter" class="org.apache.cxf.fediz.service.oidc.IntrospectionClientAuthenticationFilter">
+        <property name="dataProvider" ref="oauthProvider"/>
     </bean>
     <bean id="oauthJsonProvider" class="org.apache.cxf.rs.security.oauth2.provider.OAuthJSONProvider"/>
     <jaxrs:server address="/oauth2">
@@ -270,6 +274,7 @@
         </jaxrs:serviceBeans>
         <jaxrs:providers>
            <ref bean="oauthJsonProvider"/>
+           <ref bean="introspectionClientAuthFilter"/>
         </jaxrs:providers>
         <jaxrs:properties>
             <entry key="rs.security.signature.properties" value="rs.security.properties"/>
