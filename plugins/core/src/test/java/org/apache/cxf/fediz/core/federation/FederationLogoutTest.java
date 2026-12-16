@@ -33,6 +33,7 @@ import org.apache.cxf.fediz.common.SecurityTestUtil;
 import org.apache.cxf.fediz.core.FederationConstants;
 import org.apache.cxf.fediz.core.config.FedizConfigurator;
 import org.apache.cxf.fediz.core.config.FedizContext;
+import org.apache.cxf.fediz.core.config.jaxb.ContextConfig;
 import org.apache.cxf.fediz.core.handler.LogoutHandler;
 
 import org.easymock.EasyMock;
@@ -113,6 +114,38 @@ public class FederationLogoutTest {
         EasyMock.expectLastCall();
         EasyMock.replay(resp);
         logoutHandler.handleRequest(req, resp);
+    }
+
+    /**
+     * The custom logout URL must be recognised whether or not it is configured with a leading "/", both for
+     * an application in the root context and for one with its own context path
+     */
+    @org.junit.jupiter.api.Test
+    public void testCustomLogoutURLLeadingSlash() throws Exception {
+        String[][] contexts = {{"/", "/secure/logout"}, {"", "/secure/logout"},
+                               {"/fedizhelloworld", "/fedizhelloworld/secure/logout"}};
+        for (String logoutURL : new String[] {"secure/logout", "/secure/logout"}) {
+            ContextConfig contextConfig = new ContextConfig();
+            contextConfig.setName("LOGOUT_URL");
+            contextConfig.setLogoutURL(logoutURL);
+            FedizContext config = new FedizContext(contextConfig);
+
+            for (String[] context : contexts) {
+                HttpServletRequest req = EasyMock.createMock(HttpServletRequest.class);
+                EasyMock.expect(req.getParameter(FederationConstants.PARAM_ACTION)).andReturn(null).anyTimes();
+                EasyMock.expect(req.getRequestURI()).andReturn(context[1]).anyTimes();
+                EasyMock.replay(req);
+                Assertions.assertTrue(new LogoutHandler(config, context[0]).canHandleRequest(req),
+                    "logoutURL '" + logoutURL + "' in context '" + context[0] + "'");
+
+                // A request for a different resource must not be treated as a logout request
+                req = EasyMock.createMock(HttpServletRequest.class);
+                EasyMock.expect(req.getParameter(FederationConstants.PARAM_ACTION)).andReturn(null).anyTimes();
+                EasyMock.expect(req.getRequestURI()).andReturn(context[1] + "x").anyTimes();
+                EasyMock.replay(req);
+                Assertions.assertFalse(new LogoutHandler(config, context[0]).canHandleRequest(req));
+            }
+        }
     }
 
     @org.junit.jupiter.api.Test

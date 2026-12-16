@@ -44,6 +44,23 @@ public final class StringUtils {
         return true;
     }
 
+    /**
+     * Join a servlet context path and a path relative to that context, such as a configured logout URL.
+     * The context path may be empty or "/" for the root context, and the relative path may or may not start
+     * with a "/": the result always has a single "/" between them (for example "/app/logout", or "/logout"
+     * for the root context), as a request URI does.
+     */
+    public static String concatContextPath(String contextPath, String path) {
+        String context = contextPath == null ? "" : contextPath;
+        while (context.endsWith("/")) {
+            context = context.substring(0, context.length() - 1);
+        }
+        if (path == null || path.isEmpty()) {
+            return context.isEmpty() ? "/" : context;
+        }
+        return path.startsWith("/") ? context + path : context + "/" + path;
+    }
+
     public static String extractFullContextPath(HttpServletRequest request) throws MalformedURLException {
         String result;
         String contextPath = request.getContextPath();
