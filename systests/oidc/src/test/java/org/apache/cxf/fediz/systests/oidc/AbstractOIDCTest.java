@@ -894,6 +894,47 @@ abstract class AbstractOIDCTest {
         }
     }
 
+    // The introspection endpoint must only be available to authenticated clients (RFC 7662, section 2.1)
+    @org.junit.jupiter.api.Test
+    public void testAccessTokenIntrospectionRequiresClientAuthentication() throws Exception {
+        final UriBuilder authorizationUrl = oidcEndpointBuilder("/idp/authorize")
+            .queryParam("client_id", confidentialClientId)
+            .queryParam("response_type", "code")
+            .queryParam("scope", "openid");
+
+        final String authorizationCode = loginAndGetAuthorizationCode(authorizationUrl, "alice", "ecila");
+        final Map<String, Object> json =
+            getTokenJson(authorizationCode, confidentialClientId, confidentialClientSecret);
+        final String accessToken = json.get("access_token").toString();
+
+        WebRequest introspectionRequest = new WebRequest(oidcEndpoint("/oauth2/introspect"), HttpMethod.POST);
+        introspectionRequest.setRequestParameters(Arrays.asList(
+            new NameValuePair("token", accessToken)));
+
+        // No client credentials
+        try (WebClient webClient = setupWebClient()) {
+            webClient.getPage(introspectionRequest);
+            fail("Failure expected on an unauthenticated introspection request");
+        } catch (FailingHttpStatusCodeException ex) {
+            assertEquals(Status.UNAUTHORIZED.getStatusCode(), ex.getStatusCode());
+        }
+
+        // Wrong client secret
+        try (WebClient webClient = setupWebClientRP(confidentialClientId, "wrong-secret")) {
+            webClient.getPage(introspectionRequest);
+            fail("Failure expected on an introspection request with a wrong client secret");
+        } catch (FailingHttpStatusCodeException ex) {
+            assertEquals(Status.UNAUTHORIZED.getStatusCode(), ex.getStatusCode());
+        }
+
+        // Valid client credentials
+        try (WebClient webClient = setupWebClientRP(confidentialClientId, confidentialClientSecret)) {
+            String introspectionResponse =
+                webClient.getPage(introspectionRequest).getWebResponse().getContentAsString();
+            assertTrue(introspectionResponse.contains("\"active\":true"));
+        }
+    }
+
     @org.junit.jupiter.api.Test
     public void testAccessTokenRevocation() throws Exception {
         final UriBuilder authorizationUrl = oidcEndpointBuilder("/idp/authorize")
