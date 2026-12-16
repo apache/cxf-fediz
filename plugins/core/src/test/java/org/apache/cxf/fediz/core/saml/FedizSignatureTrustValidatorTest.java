@@ -25,8 +25,10 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.PublicKey;
 import java.security.cert.X509Certificate;
+import java.util.Collections;
 import java.util.Date;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import org.apache.cxf.fediz.core.saml.FedizSignatureTrustValidator.TrustType;
 import org.apache.wss4j.common.crypto.Merlin;
@@ -98,6 +100,45 @@ public class FedizSignatureTrustValidatorTest {
         Assertions.assertThrows(WSSecurityException.class,
             () -> validator.validate(credential, createRequestData(caCert)));
         validator.validate(credential, createRequestData(caCert, signingCert));
+    }
+
+    @Test
+    public void testChainTrustConstraintsRejectsPublicKeyOnly() throws Exception {
+        // A subject constraint can only be checked against a certificate, so a key-only credential must be
+        // rejected where subject constraints apply, even if the key matches a stored certificate (whose
+        // subject happens to match)
+        Credential credential = new Credential();
+        credential.setPublicKey(signingCert.getPublicKey());
+
+        FedizSignatureTrustValidator validator = createValidator(TrustType.CHAIN_TRUST_CONSTRAINTS);
+        validator.setSubjectConstraints(Collections.singletonList(Pattern.compile(".*CN=Test IdP Signer.*")));
+        Assertions.assertThrows(WSSecurityException.class,
+            () -> validator.validate(credential, createRequestData(caCert, signingCert)));
+
+        // The same signer is accepted with its certificate
+        validator.validate(createCredential(), createRequestData(caCert, signingCert));
+    }
+
+    @Test
+    public void testChainTrustConstraintsRejectsNonMatchingCert() throws Exception {
+        FedizSignatureTrustValidator validator = createValidator(TrustType.CHAIN_TRUST_CONSTRAINTS);
+        validator.setSubjectConstraints(Collections.singletonList(Pattern.compile(".*CN=Another Signer.*")));
+        Assertions.assertThrows(WSSecurityException.class,
+            () -> validator.validate(createCredential(), createRequestData(caCert)));
+    }
+
+    @Test
+    public void testChainTrustPublicKeyOnlyWithoutConstraints() throws Exception {
+        // Without subject constraints, a key-only credential is still trusted if the key matches a stored
+        // certificate
+        Credential credential = new Credential();
+        credential.setPublicKey(signingCert.getPublicKey());
+
+        FedizSignatureTrustValidator validator = createValidator(TrustType.CHAIN_TRUST_CONSTRAINTS);
+        validator.validate(credential, createRequestData(caCert, signingCert));
+        createValidator(TrustType.CHAIN_TRUST).validate(credential, createRequestData(caCert, signingCert));
+        Assertions.assertThrows(WSSecurityException.class,
+            () -> validator.validate(credential, createRequestData(caCert)));
     }
 
     private static FedizSignatureTrustValidator createValidator(TrustType trustType) {
