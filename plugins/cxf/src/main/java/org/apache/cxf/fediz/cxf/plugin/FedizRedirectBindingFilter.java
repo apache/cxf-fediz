@@ -137,7 +137,7 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
             LOG.debug("token=\n{}", responseToken);
 
             FedizResponse wfRes =
-                validateSignInRequest(fedConfig, params, responseToken, state);
+                validateSignInRequest(fedConfig, m, params, responseToken, state);
 
             // Validate AudienceRestriction
             List<String> audienceURIs = fedConfig.getAudienceUris();
@@ -436,6 +436,7 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
 
     private FedizResponse validateSignInRequest(
         FedizContext fedConfig,
+        Message m,
         MultivaluedMap<String, String> params,
         String responseToken,
         String state
@@ -449,7 +450,17 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
                 LOG.error("Invalid RelayState/WCTX");
                 throw ExceptionUtils.toBadRequestException(null, null);
             }
-    
+
+            // The state must be the one saved in a cookie in this browser when it was redirected to the IdP.
+            // Otherwise an attacker could start a sign-in themselves, and make the victim's browser send the
+            // response (with the attacker's token and state) here, signing the victim in as the attacker.
+            // This is checked before the saved request state is used, so that it is left for the real sign-in
+            Cookie relayStateCookie = new HttpHeadersImpl(m).getCookies().get(SECURITY_CONTEXT_STATE);
+            if (relayStateCookie == null || !state.equals(relayStateCookie.getValue())) {
+                LOG.error("RelayState/WCTX does not match the state cookie");
+                throw ExceptionUtils.toForbiddenException(null, null);
+            }
+
             wfReq.setState(state);
             wfReq.setRequestState(getStateManager().removeRequestState(state));
     
