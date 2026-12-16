@@ -30,11 +30,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * A delegation handler to allow X.509 Certificates.
+ * A delegation handler to allow X.509 Certificates. Delegation is only allowed if the caller
+ * authenticated with a TLS client certificate.
  */
 public class FedizX509DelegationHandler implements TokenDelegationHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(FedizX509DelegationHandler.class);
+
+    private boolean requireClientCertificate = true;
 
     public boolean canHandleToken(ReceivedToken delegateTarget) {
         Object token = delegateTarget.getToken();
@@ -58,6 +61,12 @@ public class FedizX509DelegationHandler implements TokenDelegationHandler {
             return response;
         }
 
+        if (requireClientCertificate
+            && !DelegationUtils.isCallerAuthenticatedWithClientCertificate(tokenParameters)) {
+            LOG.debug("Delegation is not allowed, as the caller did not authenticate with a TLS client certificate");
+            return response;
+        }
+
         if (delegateTarget.getState() == STATE.VALID && delegateTarget.getPrincipal() != null) {
             response.setDelegationAllowed(true);
             LOG.debug("Delegation is allowed for: " + delegateTarget.getPrincipal());
@@ -66,6 +75,20 @@ public class FedizX509DelegationHandler implements TokenDelegationHandler {
         }
 
         return response;
+    }
+
+    public boolean isRequireClientCertificate() {
+        return requireClientCertificate;
+    }
+
+    /**
+     * Whether delegation is only allowed if the caller authenticated with a TLS client certificate.
+     * The default is true. Setting it to false allows any caller that can authenticate to the STS
+     * (e.g. with a username/password or Kerberos) to obtain a token on behalf of any certificate the
+     * STS trusts.
+     */
+    public void setRequireClientCertificate(boolean requireClientCertificate) {
+        this.requireClientCertificate = requireClientCertificate;
     }
 
 }

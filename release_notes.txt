@@ -61,7 +61,16 @@ http://issues.apache.org/jira/browse/FEDIZ
 
 7. Migration notes:
 
-N.A.
+* IdP STS: OnBehalfOf/ActAs delegation is now only allowed when the caller
+authenticates to the STS with a TLS client certificate. Delegation requests
+from callers that authenticate only with a username/password or Kerberos
+are rejected. The Fediz IdP already presents a TLS client certificate to
+the STS. Other clients that use OnBehalfOf or ActAs must present a TLS
+client certificate trusted by the STS. To restore the previous behaviour, set
+the "requireClientCertificate" property to "false" on the
+FedizSAMLDelegationHandler and FedizX509DelegationHandler beans in
+fediz-sts.xml. This allows any user who can authenticate to the STS to
+obtain a token on behalf of another user, so it is not recommended.
 
 
 8. Specific issues, features, and improvements fixed in this version
