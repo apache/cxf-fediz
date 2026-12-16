@@ -50,6 +50,7 @@ import org.apache.cxf.fediz.core.AbstractSAMLCallbackHandler.MultiValue;
 import org.apache.cxf.fediz.core.Claim;
 import org.apache.cxf.fediz.core.ClaimTypes;
 import org.apache.cxf.fediz.core.KeystoreCallbackHandler;
+import org.apache.cxf.fediz.core.NotHandlingValidator;
 import org.apache.cxf.fediz.core.RequestState;
 import org.apache.cxf.fediz.core.SAML1CallbackHandler;
 import org.apache.cxf.fediz.core.SAML2CallbackHandler;
@@ -202,6 +203,54 @@ public class SAMLResponseTest {
         Assertions.assertEquals(TEST_REQUEST_URL, wfRes.getAudience(), "Audience wrong");
         assertClaims(wfRes.getClaims(), ClaimTypes.COUNTRY);
         assertClaims(wfRes.getClaims(), AbstractSAMLCallbackHandler.CLAIM_TYPE_LANGUAGE);
+    }
+
+    /**
+     * A configured validator that can not handle the Assertion must not stop it being passed on
+     * to the next validator (here the default SAMLTokenValidator)
+     */
+    @org.junit.jupiter.api.Test
+    public void validateSAMLResponseSkipsValidatorThatCanNotHandleIt() throws Exception {
+        // Mock up a Request
+        FedizContext config = getFederationConfigurator().getFedizContext("ROOT");
+        List<TokenValidator> validators = config.getProtocol().getTokenValidators();
+        TokenValidator notHandling = new NotHandlingValidator();
+        validators.add(0, notHandling);
+        try {
+            String requestId = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+
+            String relayState = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+            RequestState requestState = new RequestState(TEST_REQUEST_URL,
+                                                         TEST_IDP_ISSUER,
+                                                         requestId,
+                                                         TEST_REQUEST_URL,
+                                                         (String)config.getProtocol().getIssuer(),
+                                                         null,
+                                                         relayState,
+                                                         System.currentTimeMillis());
+
+            // Create SAML Response
+            String responseStr = createSamlResponseStr(requestId);
+
+            HttpServletRequest req = EasyMock.createMock(HttpServletRequest.class);
+            EasyMock.expect(req.getRequestURL()).andReturn(new StringBuffer(TEST_REQUEST_URL));
+            EasyMock.expect(req.getRemoteAddr()).andReturn(TEST_CLIENT_ADDRESS);
+            EasyMock.replay(req);
+
+            FedizRequest wfReq = new FedizRequest();
+            wfReq.setResponseToken(responseStr);
+            wfReq.setState(relayState);
+            wfReq.setRequest(req);
+            wfReq.setRequestState(requestState);
+
+            FedizProcessor wfProc = new SAMLProcessorImpl();
+            FedizResponse wfRes = wfProc.processRequest(wfReq, config);
+
+            Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+            Assertions.assertEquals(TEST_IDP_ISSUER, wfRes.getIssuer(), "Issuer wrong");
+        } finally {
+            validators.remove(notHandling);
+        }
     }
 
     /**

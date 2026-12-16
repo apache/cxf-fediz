@@ -197,15 +197,18 @@ public class SAMLProcessorImpl extends AbstractFedizProcessor {
                     LOG.warn("Failed to validate token", ex);
                     throw new ProcessingException(TYPE.TOKEN_INVALID);
                 }
+                // The first validator that can handle the token decides: a validation failure is final and
+                // does not fall through to the next validator
+                if (validatorResponse == null) {
+                    LOG.warn("No token validation response was available");
+                    throw new ProcessingException(TYPE.BAD_REQUEST);
+                }
                 break;
-            } else {
-                LOG.warn("No security token validator found for '" + token.getLocalName() + "'");
-                throw new ProcessingException(TYPE.BAD_REQUEST);
             }
         }
 
         if (validatorResponse == null) {
-            LOG.warn("No token validation response was available");
+            LOG.warn("No security token validator found for '" + token.getLocalName() + "'");
             throw new ProcessingException(TYPE.BAD_REQUEST);
         }
 
