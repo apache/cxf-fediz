@@ -21,6 +21,7 @@ package org.apache.cxf.fediz.tomcat.handler;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 
 import org.apache.catalina.Session;
 import org.apache.catalina.connector.Request;
@@ -50,9 +51,25 @@ public class TomcatLogoutHandler extends LogoutHandler {
     @Override
     protected boolean signout(HttpServletRequest req, HttpServletResponse resp) {
         // Direct Logout
-        Session session = request.getSessionInternal();
-        session.removeNote(FederationAuthenticator.FEDERATION_NOTE);
-        session.setPrincipal(null);
-        return super.signout(req, resp);
+        Session session = request.getSessionInternal(false);
+        if (session != null) {
+            session.removeNote(FederationAuthenticator.FEDERATION_NOTE);
+            session.setPrincipal(null);
+        }
+        try {
+            return super.signout(req, resp);
+        } finally {
+            // End the local session, so that the user is not still logged in to the application (e.g. through
+            // the SingleSignOn valve, which is only cleared when the session is invalidated) if the IdP logout
+            // does not complete
+            HttpSession httpSession = req.getSession(false);
+            if (httpSession != null) {
+                try {
+                    httpSession.invalidate();
+                } catch (IllegalStateException ex) {
+                    // Already invalidated
+                }
+            }
+        }
     }
 }
