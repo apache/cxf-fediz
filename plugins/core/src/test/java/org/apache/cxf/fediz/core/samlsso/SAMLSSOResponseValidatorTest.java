@@ -41,6 +41,8 @@ import org.apache.wss4j.common.saml.bean.ConditionsBean;
 import org.apache.wss4j.common.saml.bean.SubjectConfirmationDataBean;
 import org.apache.wss4j.common.saml.builder.SAML2Constants;
 import org.joda.time.DateTime;
+import org.opensaml.saml.saml2.core.Assertion;
+import org.opensaml.saml.saml2.core.AuthnStatement;
 import org.opensaml.saml.saml2.core.Response;
 import org.opensaml.saml.saml2.core.Status;
 
@@ -158,6 +160,39 @@ public class SAMLSSOResponseValidatorTest {
         Assertions.assertFalse(SAMLSSOResponseValidator.isKnownIssuer("urn:org:apache:cxf:fediz:idp:realm-A", idp));
     }
 
+    /**
+     * The SessionNotOnOrAfter must only be taken from the Assertion that is actually used (and later has its
+     * signature validated), and not from another Assertion in an unsigned Response that is never validated.
+     */
+    @Test
+    public void testSessionNotOnOrAfterOnlyFromValidAssertion() throws Exception {
+        String requestId = UUID.randomUUID().toString();
+        DateTime injectedSessionNotOnOrAfter = new DateTime().plusYears(10);
+        Assertion injectedAssertion = createAssertion(requestId, injectedSessionNotOnOrAfter);
+        Assertion genuineAssertion = createAssertion(requestId, null);
+
+        Response response = createResponse(requestId, injectedAssertion, genuineAssertion);
+
+        SSOValidatorResponse validatorResponse =
+            createValidator(new MemoryReplayCache()).validateSamlResponse(response, false);
+        Assertions.assertEquals(genuineAssertion.getID(), validatorResponse.getSamlAssertion().getID());
+        Assertions.assertNull(validatorResponse.getSessionNotOnOrAfter());
+    }
+
+    @Test
+    public void testSessionNotOnOrAfterFromValidAssertion() throws Exception {
+        String requestId = UUID.randomUUID().toString();
+        DateTime sessionNotOnOrAfter = new DateTime().plusHours(1);
+        Assertion assertion = createAssertion(requestId, sessionNotOnOrAfter);
+
+        Response response = createResponse(requestId, assertion);
+
+        SSOValidatorResponse validatorResponse =
+            createValidator(new MemoryReplayCache()).validateSamlResponse(response, false);
+        Assertions.assertEquals(sessionNotOnOrAfter.toDate().toInstant(),
+                                validatorResponse.getSessionNotOnOrAfter());
+    }
+
     private static SAMLSSOResponseValidator createValidator(ReplayCache replayCache) {
         SAMLSSOResponseValidator validator = new SAMLSSOResponseValidator();
         validator.setIssuerIDP(TEST_IDP_ISSUER);
@@ -207,6 +242,47 @@ public class SAMLSSOResponseValidatorTest {
         Response response = SAML2PResponseComponentBuilder.createSAMLResponse(
             requestId, assertion.getIssuerString(), status);
         response.getAssertions().add(assertion.getSaml2());
+
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setNamespaceAware(true);
+        Document doc = dbf.newDocumentBuilder().newDocument();
+        doc.appendChild(OpenSAMLUtil.toDom(response, doc));
+        return response;
+    }
+
+    private static Assertion createAssertion(String requestId, DateTime sessionNotOnOrAfter) throws Exception {
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setAlsoAddAuthnStatement(true);
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_IDP_ISSUER);
+        callbackHandler.setSubjectName("alice");
+
+        ConditionsBean cp = new ConditionsBean();
+        cp.setAudienceRestrictions(Collections.singletonList(audienceRestriction(TEST_REQUEST_URL)));
+        callbackHandler.setConditions(cp);
+
+        SubjectConfirmationDataBean subjectConfirmationData = new SubjectConfirmationDataBean();
+        subjectConfirmationData.setInResponseTo(requestId);
+        subjectConfirmationData.setNotAfter(new DateTime().plusMinutes(5));
+        subjectConfirmationData.setRecipient(TEST_REQUEST_URL);
+        callbackHandler.setSubjectConfirmationData(subjectConfirmationData);
+
+        SAMLCallback samlCallback = new SAMLCallback();
+        SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
+        Assertion assertion = new SamlAssertionWrapper(samlCallback).getSaml2();
+        for (AuthnStatement authnStatement : assertion.getAuthnStatements()) {
+            authnStatement.setSessionNotOnOrAfter(sessionNotOnOrAfter);
+        }
+        return assertion;
+    }
+
+    private static Response createResponse(String requestId, Assertion... assertions) throws Exception {
+        Status status = SAML2PResponseComponentBuilder.createStatus(
+            "urn:oasis:names:tc:SAML:2.0:status:Success", null);
+        Response response = SAML2PResponseComponentBuilder.createSAMLResponse(
+            requestId, TEST_IDP_ISSUER, status);
+        response.getAssertions().addAll(Arrays.asList(assertions));
 
         DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
         dbf.setNamespaceAware(true);
