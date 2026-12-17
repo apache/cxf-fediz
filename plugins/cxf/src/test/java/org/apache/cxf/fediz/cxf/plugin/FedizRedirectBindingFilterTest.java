@@ -26,6 +26,8 @@ import java.net.URL;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,6 +44,7 @@ import org.w3c.dom.Element;
 
 import org.apache.cxf.endpoint.Server;
 import org.apache.cxf.fediz.core.SecurityTokenThreadLocal;
+import org.apache.cxf.fediz.cxf.plugin.state.ResponseState;
 import org.apache.cxf.helpers.IOUtils;
 import org.apache.cxf.jaxrs.JAXRSServerFactoryBean;
 import org.apache.cxf.jaxrs.lifecycle.SingletonResourceProvider;
@@ -83,6 +86,14 @@ public class FedizRedirectBindingFilterTest {
         public String post() {
             INVOCATIONS.incrementAndGet();
             return "protected content";
+        }
+
+        @POST
+        @Path("/echo")
+        @Produces("text/plain")
+        public String echo(String body) {
+            INVOCATIONS.incrementAndGet();
+            return "[" + body + "]";
         }
     }
 
@@ -151,6 +162,99 @@ public class FedizRedirectBindingFilterTest {
         assertFalse(stateCookie.contains(";Path=/;"), stateCookie);
         assertFalse(stateCookie.contains("Max-Age"), stateCookie);
         assertEquals(0, INVOCATIONS.get());
+    }
+
+    /**
+     * The filter must not consume the body of a POST from an authenticated user, whatever its content type
+     */
+    @Test
+    public void testAuthenticatedPostKeepsBody() throws Exception {
+        String cookies = authenticate();
+
+        HttpURLConnection connection = postEcho(cookies, "application/json", "{\"a\":1}");
+        assertEquals(200, connection.getResponseCode());
+        assertEquals("[{\"a\":1}]", readBody(connection));
+
+        connection = postEcho(cookies, "application/x-www-form-urlencoded", "a=1&b=2");
+        assertEquals(200, connection.getResponseCode());
+        assertEquals("[a=1&b=2]", readBody(connection));
+        assertEquals(2, INVOCATIONS.get());
+    }
+
+    /**
+     * A POST that is not a form post (so cannot be a sign-in response) from an unauthenticated user is still
+     * redirected to the IdP
+     */
+    @Test
+    public void testUnauthenticatedNonFormPostIsRedirected() throws Exception {
+        HttpURLConnection connection = postEcho(null, "application/json", "{\"wa\":\"wsignin1.0\"}");
+        assertEquals(303, connection.getResponseCode());
+        assertTrue(connection.getHeaderField("Location").contains("wa=wsignin1.0"));
+        assertEquals(0, INVOCATIONS.get());
+    }
+
+    /**
+     * The form body read before the user is authenticated is limited in size
+     */
+    @Test
+    public void testOversizedFormPostIsRejected() throws Exception {
+        long maxFormContentLength = filter.getMaxFormContentLength();
+        filter.setMaxFormContentLength(100);
+        try {
+            StringBuilder form = new StringBuilder("wa=wsignin1.0&wresult=");
+            for (int i = 0; i < 100; i++) {
+                form.append('x');
+            }
+            HttpURLConnection connection = postEcho(null, "application/x-www-form-urlencoded", form.toString());
+            assertEquals(413, connection.getResponseCode());
+
+            // Also without a Content-Length
+            connection = open(address + "/service/echo");
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setChunkedStreamingMode(16);
+            connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+            connection.getOutputStream().write(form.toString().getBytes(StandardCharsets.UTF_8));
+            assertEquals(413, connection.getResponseCode());
+            assertEquals(0, INVOCATIONS.get());
+        } finally {
+            filter.setMaxFormContentLength(maxFormContentLength);
+        }
+    }
+
+    /**
+     * Store a response state for a signed-in user, as after a successful sign-in, and return the cookies
+     */
+    private static String authenticate() {
+        String contextKey = UUID.randomUUID().toString();
+        String state = UUID.randomUUID().toString();
+        long now = System.currentTimeMillis();
+        ResponseState responseState =
+            new ResponseState("<Assertion/>", state, "/fediztest", null, now, now + 60000L);
+        responseState.setSubject("alice");
+        responseState.setRoles(Collections.emptyList());
+        responseState.setClaims(Collections.emptyList());
+        filter.getStateManager().setResponseState(contextKey, responseState);
+        return AbstractServiceProviderFilter.SECURITY_CONTEXT_TOKEN + "=" + contextKey + "; "
+            + AbstractServiceProviderFilter.SECURITY_CONTEXT_STATE + "=" + state;
+    }
+
+    private static HttpURLConnection postEcho(String cookies, String contentType, String body) throws Exception {
+        HttpURLConnection connection = open(address + "/service/echo");
+        connection.setRequestMethod("POST");
+        connection.setDoOutput(true);
+        connection.setRequestProperty("Content-Type", contentType);
+        if (cookies != null) {
+            connection.setRequestProperty("Cookie", cookies);
+        }
+        connection.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+        return connection;
+    }
+
+    private static String readBody(HttpURLConnection connection) throws Exception {
+        try (InputStream is = connection.getInputStream()) {
+            return IOUtils.toString(is, "UTF-8");
+        }
     }
 
     @Test

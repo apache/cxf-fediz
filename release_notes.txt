@@ -72,6 +72,14 @@ FedizSAMLDelegationHandler and FedizX509DelegationHandler beans in
 fediz-sts.xml. This allows any user who can authenticate to the STS to
 obtain a token on behalf of another user, so it is not recommended.
 
+* CXF plugin: FedizRedirectBindingFilter now only reads the body of a POST
+when it is a form post (application/x-www-form-urlencoded), and puts the
+body back afterwards, so that authenticated POSTs reach the application
+with their body. A form post body larger than 1 MB is rejected with
+"413 Request Entity Too Large" before the user is authenticated. If the
+sign-in responses from your IdP are larger than this, raise the limit with
+the "maxFormContentLength" property (in bytes) of the filter.
+
 
 8. Specific issues, features, and improvements fixed in this version
 
