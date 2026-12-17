@@ -373,7 +373,7 @@ public class FederationAuthenticator extends FormAuthenticator {
                 saved = (SavedRequest) session.getNote(Constants.FORM_REQUEST_NOTE);
             }
             session.setNote(SESSION_SAVED_REQUEST_PREFIX + uri, saved);
-            StringBuilder sb = new StringBuilder(saved.getRequestURI());
+            StringBuilder sb = new StringBuilder(getSafeRedirectPath(saved.getRequestURI()));
             if (saved.getQueryString() != null) {
                 sb.append('?');
                 sb.append(saved.getQueryString());
@@ -383,6 +383,26 @@ public class FederationAuthenticator extends FormAuthenticator {
             request.getSession().setAttribute(
                 FederationConstants.SESSION_SAVED_REQUEST_STATE_PREFIX + requestState.getState(), requestState);
         }
+    }
+
+    /**
+     * The saved request URI is later used as a redirect target. A request URI that starts with "//" (or with
+     * a mix of slashes and backslashes, which browsers treat alike), e.g. "//evil.example.com/" for an
+     * application deployed at the ROOT context, would be treated by the browser as a protocol-relative URL
+     * pointing to another host. Collapse any such leading slashes into a single "/".
+     */
+    static String getSafeRedirectPath(String uri) {
+        if (uri == null || uri.length() < 2) {
+            return uri;
+        }
+        int start = 0;
+        while (start < uri.length() && (uri.charAt(start) == '/' || uri.charAt(start) == '\\')) {
+            start++;
+        }
+        if (start == 0 || (start == 1 && uri.charAt(0) == '/')) {
+            return uri;
+        }
+        return "/" + uri.substring(start);
     }
 
     protected AuthenticationResult restoreRequest(Request request) throws IOException {

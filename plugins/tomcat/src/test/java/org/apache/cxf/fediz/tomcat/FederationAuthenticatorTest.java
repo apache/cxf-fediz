@@ -73,4 +73,26 @@ public class FederationAuthenticatorTest {
         Assertions.assertTrue(new FederationAuthenticator().validateToken(request, null, null));
         EasyMock.verify(session, request);
     }
+
+    /**
+     * The saved request URI is used as a redirect target after sign-in, so it must not be a protocol-relative
+     * URL pointing to another host (e.g. a request to "//evil.example.com/" at the ROOT context)
+     */
+    @Test
+    public void testSafeRedirectPath() {
+        assertSafeRedirectPath("/evil.example.com/x", "//evil.example.com/x");
+        assertSafeRedirectPath("/evil.example.com/", "///evil.example.com/");
+        assertSafeRedirectPath("/evil.example.com", "/\\evil.example.com");
+        assertSafeRedirectPath("/evil.example.com", "\\/evil.example.com");
+        assertSafeRedirectPath("/", "//");
+
+        assertSafeRedirectPath("/", "/");
+        assertSafeRedirectPath("/app/page", "/app/page");
+        assertSafeRedirectPath("/app//page", "/app//page");
+        Assertions.assertNull(FederationAuthenticator.getSafeRedirectPath(null));
+    }
+
+    private static void assertSafeRedirectPath(String expected, String uri) {
+        Assertions.assertEquals(expected, FederationAuthenticator.getSafeRedirectPath(uri), uri);
+    }
 }
