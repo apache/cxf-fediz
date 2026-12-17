@@ -124,7 +124,9 @@ public class SAMLSSOResponseValidator {
                 if (validateAuthenticationSubject(subject, assertion.getID(), postBinding)) {
                     validateAudienceRestrictionCondition(assertion.getConditions());
                     validAssertion = assertion;
-                    // Store Session NotOnOrAfter
+                    // Store Session NotOnOrAfter. Only take it from the Assertion that is used (and that later
+                    // has its signature validated), and not from an earlier Assertion in the Response
+                    sessionNotOnOrAfter = null;
                     for (AuthnStatement authnStatment : assertion.getAuthnStatements()) {
                         if (authnStatment.getSessionNotOnOrAfter() != null) {
                             sessionNotOnOrAfter = authnStatment.getSessionNotOnOrAfter().toDate().toInstant();
