@@ -43,6 +43,22 @@ class CookieUtilsTest {
     }
 
     @Test
+    void testPathCannotAddCookieAttributes() {
+        String cookie = CookieUtils.createCookie("name", "value", "/app/service;Path=/;Domain=example.com",
+                                                 null, 120000L, true);
+        assertTrue(cookie.startsWith("name=value;Path=/app/service;Expires="));
+        assertFalse(cookie.contains(";Path=/;"));
+        assertFalse(cookie.contains(";Domain="));
+
+        cookie = CookieUtils.createCookie("name", "value", "/app/service\r\nSet-Cookie: x=y", null, 120000L);
+        assertTrue(cookie.startsWith("name=value;Path=/app/service;Expires="));
+        assertFalse(cookie.contains("x=y"));
+
+        cookie = CookieUtils.createCookie("name", "value", ";Path=/", null, 120000L);
+        assertTrue(cookie.startsWith("name=value;Expires="));
+    }
+
+    @Test
     void testNonSecureCookie() {
         String cookie = CookieUtils.createCookie("name", "value", "/path", null, 120000L, false);
         assertTrue(cookie.contains(";HttpOnly"));

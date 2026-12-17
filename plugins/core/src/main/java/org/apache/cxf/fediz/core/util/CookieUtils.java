@@ -52,8 +52,9 @@ public final class CookieUtils  {
         // Setting a specific path restricts the browsers
         // to return a cookie only to the web applications
         // listening on that specific context path
-        if (path != null) {
-            contextCookie += ";Path=" + path;
+        String cookiePath = getCookiePath(path);
+        if (cookiePath != null) {
+            contextCookie += ";Path=" + cookiePath;
         }
 
         // Setting a specific domain further restricts the browsers
@@ -80,6 +81,24 @@ public final class CookieUtils  {
         }
 
         return contextCookie;
+    }
+
+    /**
+     * The path may come from the request URI, so it must not be able to add attributes to the cookie. A
+     * cookie path must not contain a ';' or a control character (RFC 6265), so drop everything from the
+     * first such character, e.g. "/app/service;Path=/" becomes "/app/service".
+     */
+    static String getCookiePath(String path) {
+        if (path == null) {
+            return null;
+        }
+        for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (c == ';' || c < 0x20 || c == 0x7f) {
+                return i == 0 ? null : path.substring(0, i);
+            }
+        }
+        return path;
     }
 
     public static SimpleDateFormat getHttpDateFormat() {

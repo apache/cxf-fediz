@@ -53,6 +53,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -128,6 +129,27 @@ public class FedizRedirectBindingFilterTest {
         HttpURLConnection connection = open(address + "/service");
         assertEquals(303, connection.getResponseCode());
         assertTrue(connection.getHeaderField("Location").contains("wa=wsignin1.0"));
+        assertEquals(0, INVOCATIONS.get());
+    }
+
+    /**
+     * The state cookie Path is taken from the request URI, which must not be able to add attributes to the
+     * cookie (e.g. to widen its Path)
+     */
+    @Test
+    public void testRequestUriCannotAddStateCookieAttributes() throws Exception {
+        HttpURLConnection connection = open(address + "/service;Path=/;Max-Age=999999");
+        assertEquals(303, connection.getResponseCode());
+
+        String stateCookie = null;
+        for (String setCookie : connection.getHeaderFields().get("Set-Cookie")) {
+            if (setCookie.startsWith(AbstractServiceProviderFilter.SECURITY_CONTEXT_STATE + "=")) {
+                stateCookie = setCookie;
+            }
+        }
+        assertTrue(stateCookie != null && stateCookie.contains(";Path=/fediztest/secure/service;"), stateCookie);
+        assertFalse(stateCookie.contains(";Path=/;"), stateCookie);
+        assertFalse(stateCookie.contains("Max-Age"), stateCookie);
         assertEquals(0, INVOCATIONS.get());
     }
 
