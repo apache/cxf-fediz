@@ -18,9 +18,12 @@
  */
 package org.apache.cxf.fediz.cxf.plugin;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -32,12 +35,14 @@ import java.util.UUID;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.ws.rs.HttpMethod;
+import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerResponseContext;
 import javax.ws.rs.container.ContainerResponseFilter;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.Cookie;
 import javax.ws.rs.core.HttpHeaders;
+import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.MultivaluedMap;
 import javax.ws.rs.core.Response;
 import javax.ws.rs.core.Response.ResponseBuilder;
@@ -63,6 +68,7 @@ import org.apache.cxf.fediz.cxf.plugin.state.ResponseState;
 import org.apache.cxf.helpers.IOUtils;
 import org.apache.cxf.jaxrs.ext.MessageContext;
 import org.apache.cxf.jaxrs.impl.HttpHeadersImpl;
+import org.apache.cxf.jaxrs.impl.MetadataMap;
 import org.apache.cxf.jaxrs.impl.UriInfoImpl;
 import org.apache.cxf.jaxrs.utils.ExceptionUtils;
 import org.apache.cxf.jaxrs.utils.JAXRSUtils;
@@ -76,8 +82,12 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
 
     private static final Logger LOG = LoggerFactory.getLogger(FedizRedirectBindingFilter.class);
 
+    private static final long DEFAULT_MAX_FORM_CONTENT_LENGTH = 1024L * 1024L;
+
     @Context
     private MessageContext messageContext;
+
+    private long maxFormContentLength = DEFAULT_MAX_FORM_CONTENT_LENGTH;
 
     private boolean redirectOnInitialSignIn;
 
@@ -96,16 +106,16 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
         String httpMethod = context.getMethod();
         MultivaluedMap<String, String> params = null;
 
-        try {
-            if (HttpMethod.GET.equals(httpMethod)) {
-                params = context.getUriInfo().getQueryParameters();
-            } else if (HttpMethod.POST.equals(httpMethod)) {
-                String strForm = IOUtils.toString(context.getEntityStream(), "UTF-8");
-                params = JAXRSUtils.getStructuredParams(strForm, "&", true, false);
+        if (HttpMethod.GET.equals(httpMethod)) {
+            params = context.getUriInfo().getQueryParameters();
+        } else if (HttpMethod.POST.equals(httpMethod)) {
+            if (isFormContent(context.getMediaType())) {
+                params = readFormParameters(context);
+            } else {
+                // Sign-in responses and sign-out cleanup requests are always form posts, so leave any other
+                // request body alone for the application
+                params = new MetadataMap<>();
             }
-        } catch (Exception ex) {
-            LOG.debug(ex.getMessage(), ex);
-            throw ExceptionUtils.toInternalServerErrorException(ex, null);
         }
 
         // See if it is a Logout request first
@@ -121,6 +131,54 @@ public class FedizRedirectBindingFilter extends AbstractServiceProviderFilter
             LOG.error("SignIn parameter is incorrect or not supported");
             throw ExceptionUtils.toBadRequestException(null, null);
         }
+    }
+
+    private static boolean isFormContent(MediaType mediaType) {
+        return mediaType != null
+            && MediaType.APPLICATION_FORM_URLENCODED_TYPE.getType().equalsIgnoreCase(mediaType.getType())
+            && MediaType.APPLICATION_FORM_URLENCODED_TYPE.getSubtype().equalsIgnoreCase(mediaType.getSubtype());
+    }
+
+    /**
+     * Read the form parameters of a POST, before the user is authenticated: read at most maxFormContentLength
+     * bytes, and put the body back so that the application can still read it
+     */
+    private MultivaluedMap<String, String> readFormParameters(ContainerRequestContext context) {
+        if (context.getLength() > maxFormContentLength) {
+            LOG.debug("Form content length {} exceeds the maximum of {}", context.getLength(), maxFormContentLength);
+            throw new WebApplicationException(Response.Status.REQUEST_ENTITY_TOO_LARGE);
+        }
+        byte[] body;
+        try (InputStream is = context.getEntityStream()) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = is.read(buffer)) != -1) {
+                if (bos.size() + read > maxFormContentLength) {
+                    LOG.debug("Form content exceeds the maximum of {}", maxFormContentLength);
+                    throw new WebApplicationException(Response.Status.REQUEST_ENTITY_TOO_LARGE);
+                }
+                bos.write(buffer, 0, read);
+            }
+            body = bos.toByteArray();
+        } catch (IOException ex) {
+            LOG.debug(ex.getMessage(), ex);
+            throw ExceptionUtils.toInternalServerErrorException(ex, null);
+        }
+        context.setEntityStream(new ByteArrayInputStream(body));
+        return JAXRSUtils.getStructuredParams(new String(body, StandardCharsets.UTF_8), "&", true, false);
+    }
+
+    public long getMaxFormContentLength() {
+        return maxFormContentLength;
+    }
+
+    /**
+     * The maximum size in bytes of a form POST body (e.g. a sign-in response from the IdP) that is read
+     * before the user is authenticated. A larger body is rejected with 413. The default is 1 MB.
+     */
+    public void setMaxFormContentLength(long maxFormContentLength) {
+        this.maxFormContentLength = maxFormContentLength;
     }
 
     private void processSignInRequest(ContainerRequestContext context, FedizContext fedConfig,
