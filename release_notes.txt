@@ -88,6 +88,16 @@ Configure the "applicationServiceURL" of the protocol if you publish
 signed metadata. When it is configured, the SAML SingleLogoutService
 location in the metadata is now also based on it.
 
+* OIDC: the given_name, family_name and name claims are now only added to
+the IdToken when the client requests the "profile" scope, and the email
+claim only when it requests the "email" scope. Previously they were always
+added, also for a client that only requested the "openid" scope, which
+needs no consent from the user by default. Clients that need these claims
+must request the "profile" and/or "email" scope (the user is then asked
+for consent). To restore the previous behaviour, set the
+"alwaysIncludeProfileClaims" property of the FedizSubjectCreator bean
+(the "subjectCreator" bean in data-manager.xml) to "true".
+
 
 8. Specific issues, features, and improvements fixed in this version
 

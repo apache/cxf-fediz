@@ -60,6 +60,7 @@ public class FedizSubjectCreator implements SubjectCreator {
     private String issuer;
     private Map<String, String> supportedClaims = Collections.emptyMap();
     private long timeToLive;
+    private boolean alwaysIncludeProfileClaims;
 
     @Override
     public OidcUserSubject createUserSubject(MessageContext mc, MultivaluedMap<String, String> params) {
@@ -149,10 +150,12 @@ public class FedizSubjectCreator implements SubjectCreator {
         }
 
         List<String> requestedClaimsList = new ArrayList<>();
+        List<String> requestedScopes = Collections.emptyList();
         // Derive claims from scope
         String requestedScope = params.getFirst(OAuthConstants.SCOPE);
         if (requestedScope != null && !requestedScope.isEmpty()) {
             String[] scopes = requestedScope.split(" ");
+            requestedScopes = Arrays.asList(scopes);
             // TODO: Note that if the consent screen enabled then it is feasible
             // that the claims added in this code after mapping the scopes to claims
             // may need to be removed if the user disapproves the related scope
@@ -168,6 +171,12 @@ public class FedizSubjectCreator implements SubjectCreator {
             requestedClaimsList.addAll(Arrays.asList(requestedClaims.trim().split(" ")));
         }
 
+        // The name claims belong to the "profile" scope, and the email claim to the "email" scope. They are only
+        // added when the client requested that scope (which needs the user's consent by default), and not just
+        // with the "claims" parameter
+        boolean addProfileClaims = alwaysIncludeProfileClaims || requestedScopes.contains(OidcUtils.PROFILE_SCOPE);
+        boolean addEmailClaim = alwaysIncludeProfileClaims || requestedScopes.contains(OidcUtils.EMAIL_SCOPE);
+
         // Map claims
         if (claims != null) {
             String firstName = null;
@@ -177,13 +186,19 @@ public class FedizSubjectCreator implements SubjectCreator {
                     continue;
                 }
                 if (ClaimTypes.FIRSTNAME.equals(c.getClaimType())) {
-                    idToken.setGivenName((String) c.getValue());
-                    firstName = (String) c.getValue();
+                    if (addProfileClaims) {
+                        idToken.setGivenName((String) c.getValue());
+                        firstName = (String) c.getValue();
+                    }
                 } else if (ClaimTypes.LASTNAME.equals(c.getClaimType())) {
-                    idToken.setFamilyName((String) c.getValue());
-                    lastName = (String) c.getValue();
+                    if (addProfileClaims) {
+                        idToken.setFamilyName((String) c.getValue());
+                        lastName = (String) c.getValue();
+                    }
                 } else if (ClaimTypes.EMAILADDRESS.equals(c.getClaimType())) {
-                    idToken.setEmail((String) c.getValue());
+                    if (addEmailClaim) {
+                        idToken.setEmail((String) c.getValue());
+                    }
                 } else if (supportedClaims.containsKey(c.getClaimType().toString())
                         && requestedClaimsList.contains(supportedClaims.get(c.getClaimType().toString()))) {
                     idToken.setClaim(supportedClaims.get(c.getClaimType().toString()), c.getValue());
@@ -243,6 +258,20 @@ public class FedizSubjectCreator implements SubjectCreator {
      */
     public void setSupportedClaims(Map<String, String> supportedClaims) {
         this.supportedClaims = supportedClaims;
+    }
+
+    public boolean isAlwaysIncludeProfileClaims() {
+        return alwaysIncludeProfileClaims;
+    }
+
+    /**
+     * Whether to always add the given_name, family_name, name and email claims to the IdToken (if the user
+     * has them), as in earlier versions, and not only when the client requested the "profile" or "email"
+     * scope. The default is false. Note that the "openid" scope does not require the user's consent by
+     * default, so setting this to true lets any client get these claims without the user's consent.
+     */
+    public void setAlwaysIncludeProfileClaims(boolean alwaysIncludeProfileClaims) {
+        this.alwaysIncludeProfileClaims = alwaysIncludeProfileClaims;
     }
 
     public void setStripPathFromIssuerUri(boolean stripPathFromIssuerUri) {
