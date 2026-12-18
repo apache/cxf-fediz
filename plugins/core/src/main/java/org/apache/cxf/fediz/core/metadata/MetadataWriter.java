@@ -28,6 +28,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.xml.stream.XMLOutputFactory;
@@ -60,6 +62,9 @@ public class MetadataWriter {
     private static final Logger LOG = LoggerFactory.getLogger(MetadataWriter.class);
 
     private static final XMLOutputFactory XML_OUTPUT_FACTORY = XMLOutputFactory.newInstance();
+
+    // Log the warning about signed metadata with request-derived endpoints once per context
+    private static final Set<String> WARNED_REQUEST_DERIVED_URLS = ConcurrentHashMap.newKeySet();
 
     public Document getMetaData(
         HttpServletRequest request, FedizContext config
@@ -118,6 +123,13 @@ public class MetadataWriter {
                 }
             } catch (Exception ex) {
                 LOG.info("No signingKey element found in config: " + ex.getMessage());
+            }
+            if (hasSigningKey && protocol.getApplicationServiceURL() == null
+                && WARNED_REQUEST_DERIVED_URLS.add(String.valueOf(config.getName()))) {
+                LOG.warn("The metadata for context '{}' is signed, but its endpoints are taken from the request "
+                    + "URL (and so from the Host header of the request), as no applicationServiceURL is "
+                    + "configured. Configure the applicationServiceURL when publishing signed metadata.",
+                    config.getName());
             }
             try (InputStream is = new ByteArrayInputStream(bout.toByteArray())) {
                 if (hasSigningKey) {
@@ -231,11 +243,19 @@ public class MetadataWriter {
         if (config.getLogoutURL() != null) {
             writer.writeStartElement("md", "SingleLogoutService", SAML2_METADATA_NS);
 
+            // Use the configured application service URL (if any) rather than the request URL, which is
+            // derived from the Host header of the request
+            String baseURL = protocol.getApplicationServiceURL();
+            if (baseURL == null) {
+                baseURL = StringUtils.extractFullContextPath(request);
+            } else if (!baseURL.endsWith("/")) {
+                baseURL = baseURL + "/";
+            }
             String logoutURL = config.getLogoutURL();
             if (logoutURL.startsWith("/")) {
-                logoutURL = StringUtils.extractFullContextPath(request).concat(logoutURL.substring(1));
+                logoutURL = baseURL.concat(logoutURL.substring(1));
             } else {
-                logoutURL = StringUtils.extractFullContextPath(request).concat(logoutURL);
+                logoutURL = baseURL.concat(logoutURL);
             }
             writer.writeAttribute("Location", logoutURL);
 

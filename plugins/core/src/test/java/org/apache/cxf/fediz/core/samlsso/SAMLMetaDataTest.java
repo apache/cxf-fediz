@@ -36,6 +36,7 @@ import org.apache.cxf.fediz.core.exception.ProcessingException;
 import org.apache.cxf.fediz.core.processor.FederationProcessorImpl;
 import org.apache.cxf.fediz.core.processor.FedizProcessor;
 import org.apache.cxf.fediz.core.util.DOMUtils;
+import org.apache.wss4j.common.util.DOM2Writer;
 import org.apache.xml.security.exceptions.XMLSecurityException;
 import org.apache.xml.security.keys.KeyInfo;
 import org.apache.xml.security.signature.XMLSignature;
@@ -108,6 +109,36 @@ public class SAMLMetaDataTest {
 
         Assertions.assertTrue(signature.checkSignatureValue(ki.getX509Certificate()));
 
+    }
+
+    /**
+     * When an applicationServiceURL is configured, no endpoint in the signed metadata may be taken from the
+     * request URL (which is derived from the Host header of the request)
+     */
+    @org.junit.jupiter.api.Test
+    public void validateMetaDataWithApplicationServiceURL() throws Exception {
+
+        FedizContext config = loadConfig("ROOT_SERVICE_URL");
+
+        FedizProcessor wfProc = new FederationProcessorImpl();
+        HttpServletRequest req = EasyMock.createNiceMock(HttpServletRequest.class);
+        EasyMock.expect(req.getRequestURL())
+            .andReturn(new StringBuffer("https://evil.example.com/fedizhelloworld/metadata")).anyTimes();
+        EasyMock.expect(req.getContextPath()).andReturn(CONTEXT_PATH).anyTimes();
+        EasyMock.replay(req);
+
+        Document doc = wfProc.getMetaData(req, config);
+        Assertions.assertNotNull(doc);
+        Assertions.assertNotNull(doc.getElementsByTagName("Signature").item(0));
+
+        Element logout = (Element)doc.getElementsByTagNameNS(
+            "urn:oasis:names:tc:SAML:2.0:metadata", "SingleLogoutService").item(0);
+        Assertions.assertEquals("https://rp.example.com/fedizhelloworld/secure/logout",
+                                logout.getAttributeNS(null, "Location"));
+        Element acs = (Element)doc.getElementsByTagNameNS(
+            "urn:oasis:names:tc:SAML:2.0:metadata", "AssertionConsumerService").item(0);
+        Assertions.assertEquals("https://rp.example.com/fedizhelloworld", acs.getAttributeNS(null, "Location"));
+        Assertions.assertFalse(DOM2Writer.nodeToString(doc).contains("evil.example.com"));
     }
 
     @org.junit.jupiter.api.Test
