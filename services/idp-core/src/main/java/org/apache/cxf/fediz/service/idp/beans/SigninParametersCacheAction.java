@@ -114,6 +114,7 @@ public class SigninParametersCacheAction {
 
             if (signinParams != null) {
                 LOG.debug("SignIn parameters restored: {}", signinParams.toString());
+                WebUtils.putAttributeInFlowScope(context, IdpConstants.SIGNIN_PARAMS_RESTORED, Boolean.TRUE);
 
                 String value = (String)signinParams.get(IdpConstants.HOME_REALM);
                 if (value != null) {

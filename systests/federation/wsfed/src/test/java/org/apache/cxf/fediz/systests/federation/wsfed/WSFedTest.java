@@ -26,9 +26,12 @@ import java.net.URLEncoder;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.gargoylesoftware.htmlunit.CookieManager;
 import com.gargoylesoftware.htmlunit.HttpMethod;
+import com.gargoylesoftware.htmlunit.Page;
 import com.gargoylesoftware.htmlunit.WebClient;
 import com.gargoylesoftware.htmlunit.WebRequest;
 import com.gargoylesoftware.htmlunit.html.DomElement;
@@ -239,6 +242,101 @@ public class WSFedTest {
         claim = ClaimTypes.EMAILADDRESS.toString();
         Assertions.assertTrue(bodyTextContent.contains(claim + "=alice@realma.org"),
                 "User " + user + " claim " + claim + " is not 'alice@realma.org'");
+    }
+
+    /**
+     * A token issued by the trusted IdP for "realm b" must not be accepted by the IdP for "realm a" again,
+     * neither in another session that started its own sign-in (replay), nor in a session that did not start
+     * a sign-in at all (unsolicited response)
+     */
+    @org.junit.jupiter.api.Test
+    public void testWSFederationTrustedIdpResponseReplay() throws Exception {
+        String url = "https://localhost:" + getRpHttpsPort() + "/wsfed/secure/fedservlet";
+
+        // The victim signs in at the IdP for "realm b"
+        final WebClient webClient = new WebClient();
+        CookieManager cookieManager = new CookieManager();
+        webClient.setCookieManager(cookieManager);
+        webClient.getOptions().setUseInsecureSSL(true);
+        webClient.getCredentialsProvider().setCredentials(
+            new AuthScope("localhost", Integer.parseInt(getIdpRealmbHttpsPort())),
+            new UsernamePasswordCredentials("ALICE", "ECILA"));
+        webClient.getOptions().setJavaScriptEnabled(false);
+        final HtmlPage idpPage = webClient.getPage(url);
+        assertEquals("IDP SignIn Response Form", idpPage.getTitleText());
+        String wresult = null;
+        String wctx = null;
+        String wtrealm = null;
+        for (DomElement result : idpPage.getElementsByTagName("input")) {
+            String name = result.getAttributeNS(null, "name");
+            String value = result.getAttributeNS(null, "value");
+            if ("wresult".equals(name)) {
+                wresult = value;
+            } else if ("wctx".equals(name)) {
+                wctx = value;
+            } else if ("wtrealm".equals(name)) {
+                wtrealm = value;
+            }
+        }
+        assertNotNull(wresult);
+        assertNotNull(wctx);
+        assertNotNull(wtrealm);
+        webClient.close();
+
+        // The response is accepted once, in the victim's session
+        assertEquals(200, sendTrustedIdpResponse(cookieManager, wctx, wtrealm, wresult));
+
+        // The response is rejected in a session that did not start a sign-in
+        assertTrue(sendTrustedIdpResponse(new CookieManager(), wctx, wtrealm, wresult) >= 400);
+
+        // The response is rejected in an attacker's session that started its own sign-in, with the attacker's
+        // own wctx
+        CookieManager attackerCookies = new CookieManager();
+        final WebClient attackerClient = new WebClient();
+        attackerClient.setCookieManager(attackerCookies);
+        attackerClient.getOptions().setUseInsecureSSL(true);
+        attackerClient.getOptions().setJavaScriptEnabled(false);
+        attackerClient.getOptions().setRedirectEnabled(false);
+        attackerClient.getOptions().setThrowExceptionOnFailingStatusCode(false);
+        String location = url;
+        String attackerWctx = null;
+        for (int i = 0; i < 10 && attackerWctx == null; i++) {
+            location = attackerClient.getPage(location).getWebResponse().getResponseHeaderValue("Location");
+            assertNotNull(location);
+            if (location.contains(":" + getIdpRealmbHttpsPort() + "/")) {
+                Matcher m = Pattern.compile("[?&]wctx=([^&]+)").matcher(location);
+                assertTrue(m.find(), location);
+                attackerWctx = m.group(1);
+            }
+        }
+        attackerClient.close();
+        assertNotNull(attackerWctx);
+        assertTrue(sendTrustedIdpResponse(attackerCookies, attackerWctx, wtrealm, wresult) >= 400);
+    }
+
+    /**
+     * Send a response from the trusted IdP for "realm b" to the IdP for "realm a", and return the status
+     */
+    private int sendTrustedIdpResponse(CookieManager cookieManager, String wctx, String wtrealm, String wresult)
+        throws IOException {
+        final WebClient webClient = new WebClient();
+        webClient.setCookieManager(cookieManager);
+        webClient.getOptions().setUseInsecureSSL(true);
+        webClient.getOptions().setJavaScriptEnabled(false);
+        webClient.getOptions().setThrowExceptionOnFailingStatusCode(false);
+        String url = "https://localhost:" + IDP_HTTPS_PORT + "/fediz-idp/federation"
+            + "?wctx=" + wctx
+            + "&wa=wsignin1.0"
+            + "&wtrealm=" + URLEncoder.encode(wtrealm, "UTF8")
+            + "&wresult=" + URLEncoder.encode(wresult, "UTF8");
+        Page page = webClient.getPage(url);
+        int status = page.getWebResponse().getStatusCode();
+        if (status == 200) {
+            assertTrue(page instanceof HtmlPage && "IDP SignIn Response Form".equals(((HtmlPage)page).getTitleText()),
+                page.getWebResponse().getContentAsString());
+        }
+        webClient.close();
+        return status;
     }
 
     @org.junit.jupiter.api.Test

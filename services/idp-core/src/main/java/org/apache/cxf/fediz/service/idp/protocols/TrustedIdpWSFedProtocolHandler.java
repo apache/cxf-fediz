@@ -23,6 +23,7 @@ import java.io.UnsupportedEncodingException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.nio.file.Files;
 import java.security.cert.X509Certificate;
 import java.util.Collections;
 
@@ -51,6 +52,8 @@ import org.apache.cxf.fediz.service.idp.domain.Idp;
 import org.apache.cxf.fediz.service.idp.domain.TrustedIdp;
 import org.apache.cxf.fediz.service.idp.util.WebUtils;
 import org.apache.cxf.ws.security.tokenstore.SecurityToken;
+import org.apache.wss4j.common.cache.EHCacheReplayCache;
+import org.apache.wss4j.common.cache.ReplayCache;
 import org.apache.wss4j.common.crypto.CertificateStore;
 import org.apache.xml.security.stax.impl.util.IDGenerator;
 import org.slf4j.Logger;
@@ -69,6 +72,10 @@ public class TrustedIdpWSFedProtocolHandler extends AbstractTrustedIdpProtocolHa
     public static final String PROTOCOL = "http://docs.oasis-open.org/wsfed/federation/200706";
 
     private static final Logger LOG = LoggerFactory.getLogger(TrustedIdpWSFedProtocolHandler.class);
+
+    private static final String REPLAY_CACHE_KEY = "fediz-idp-trusted-idp-wsfed-replay-cache";
+
+    private ReplayCache replayCache;
 
     @Override
     public String getProtocol() {
@@ -123,6 +130,15 @@ public class TrustedIdpWSFedProtocolHandler extends AbstractTrustedIdpProtocolHa
                 throw new IllegalStateException("Home realm is null");
             }
 
+            // The response must belong to a sign-in that this IdP started in this session (the wctx sent to the
+            // trusted IdP names the sign-in parameters cached in the session), and not be an unsolicited
+            // response, or one sent to another user's session
+            if (!Boolean.TRUE.equals(
+                WebUtils.getAttributeFromFlowScope(context, IdpConstants.SIGNIN_PARAMS_RESTORED))) {
+                LOG.warn("The response from the trusted IdP does not belong to a sign-in request of this session");
+                throw new IllegalStateException("Unsolicited response from the trusted IdP");
+            }
+
             String wresult = (String) WebUtils.getAttributeFromFlowScope(context,
                                                                          FederationConstants.PARAM_RESULT);
 
@@ -166,6 +182,25 @@ public class TrustedIdpWSFedProtocolHandler extends AbstractTrustedIdpProtocolHa
     }
 
 
+    /**
+     * The replay cache for the tokens received from trusted WS-Federation IdPs. It must outlive a single
+     * response, so that a token cannot be replayed (e.g. through another session).
+     */
+    public synchronized ReplayCache getReplayCache() throws ProcessingException {
+        if (replayCache == null) {
+            try {
+                replayCache = new EHCacheReplayCache(REPLAY_CACHE_KEY, Files.createTempDirectory("fediz-idp"));
+            } catch (Exception ex) {
+                throw new ProcessingException(ex.getMessage(), ex);
+            }
+        }
+        return replayCache;
+    }
+
+    public synchronized void setReplayCache(ReplayCache replayCache) {
+        this.replayCache = replayCache;
+    }
+
     private FedizContext getFedizContext(Idp idpConfig,
             TrustedIdp trustedIdpConfig) throws ProcessingException {
 
@@ -205,7 +240,14 @@ public class TrustedIdpWSFedProtocolHandler extends AbstractTrustedIdpProtocolHa
         audienceUris.getAudienceItem().add(idpConfig.getRealm());
         config.setAudienceUris(audienceUris);
 
-        FedizContext fedContext = new FedizContext(config);
+        final ReplayCache sharedReplayCache = getReplayCache();
+        FedizContext fedContext = new FedizContext(config) {
+            // Use the long-lived replay cache of this handler, and do not close it with the context
+            @Override
+            public ReplayCache getTokenReplayCache() {
+                return sharedReplayCache;
+            }
+        };
         if (!isCertificateLocation) {
             X509Certificate cert;
             try {
