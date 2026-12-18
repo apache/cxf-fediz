@@ -73,6 +73,13 @@ public final class IdpConstants {
     public static final String SIGNIN_PARAMS_SESSION_PREFIX = "fediz.signin.params.";
 
     /**
+     * Set in flow scope when the sign-in parameters cached before redirecting to a trusted third party IdP
+     * have been restored for its response, i.e. when the response belongs to a sign-in started by this IdP
+     * in the same session.
+     */
+    public static final String SIGNIN_PARAMS_RESTORED = "signin_params_restored";
+
+    /**
      * Prefix of the session attribute names under which IdP tokens are cached. The suffix is the
      * (home) realm the token was issued for. NOTE: the webflow definitions (signin-request.xml,
      * signin-response.xml) use this value as a literal and must be kept in sync.

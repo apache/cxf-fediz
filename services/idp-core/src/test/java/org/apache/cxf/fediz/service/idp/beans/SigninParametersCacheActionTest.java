@@ -62,6 +62,7 @@ public class SigninParametersCacheActionTest {
         assertEquals(REALM, responseContext.getFlowScope().get(IdpConstants.REALM));
         assertEquals("https://localhost:8443/reply",
             responseContext.getFlowScope().get(IdpConstants.RETURN_ADDRESS));
+        assertEquals(Boolean.TRUE, responseContext.getFlowScope().get(IdpConstants.SIGNIN_PARAMS_RESTORED));
     }
 
     @Test
@@ -87,6 +88,7 @@ public class SigninParametersCacheActionTest {
         action.restore(replayContext, uuidKey, "wsfed");
         assertNull(replayContext.getFlowScope().get(IdpConstants.REALM));
         assertNull(replayContext.getFlowScope().get(IdpConstants.RETURN_ADDRESS));
+        assertNull(replayContext.getFlowScope().get(IdpConstants.SIGNIN_PARAMS_RESTORED));
     }
 
     @Test
@@ -105,6 +107,7 @@ public class SigninParametersCacheActionTest {
         action.restore(context, "123e4567-e89b-12d3-a456-426614174000", "wsfed");
 
         assertNull(context.getFlowScope().get(IdpConstants.REALM));
+        assertNull(context.getFlowScope().get(IdpConstants.SIGNIN_PARAMS_RESTORED));
     }
 
     @Test
