@@ -46,6 +46,31 @@
         <logoutURL>/secure/logout</logoutURL>
         <logoutRedirectTo>/index.html</logoutRedirectTo>
     </contextConfig>
+    <contextConfig name="ROOT_SERVICE_URL">
+        <audienceUris>
+            <audienceItem>https://rp.example.com/fedizhelloworld/</audienceItem>
+        </audienceUris>
+        <certificateStores>
+            <trustManager>
+                <keyStore file="ststrust.jks" password="storepass" type="JKS" />
+            </trustManager>
+        </certificateStores>
+        <trustedIssuers>
+            <issuer certificateValidation="PeerTrust" />
+        </trustedIssuers>
+        <maximumClockSkew>1000</maximumClockSkew>
+        <signingKey keyAlias="mystskey" keyPassword="stsspass">
+            <keyStore file="stsstore.jks" password="stsspass" type="JKS" />
+        </signingKey>
+        <protocol xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="samlProtocolType" version="1.2">
+            <applicationServiceURL>https://rp.example.com/fedizhelloworld</applicationServiceURL>
+            <issuer>http://url_to_the_issuer</issuer>
+            <roleDelimiter>;</roleDelimiter>
+            <roleURI>http://schemas.xmlsoap.org/ws/2005/05/identity/claims/role</roleURI>
+            <signRequest>true</signRequest>
+        </protocol>
+        <logoutURL>/secure/logout</logoutURL>
+    </contextConfig>
     <contextConfig name="ROOT_NO_KEY">
         <audienceUris>
             <audienceItem>http://Server:Port/value from first audienceUri config property</audienceItem>

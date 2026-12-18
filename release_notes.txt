@@ -80,6 +80,14 @@ with their body. A form post body larger than 1 MB is rejected with
 sign-in responses from your IdP are larger than this, raise the limit with
 the "maxFormContentLength" property (in bytes) of the filter.
 
+* RP plugins: when no "applicationServiceURL" is configured, the endpoints
+in the metadata document published by the RP are taken from the request
+URL, and so from the Host header of the request, even when the metadata
+is signed with the "signingKey". A warning is now logged in this case.
+Configure the "applicationServiceURL" of the protocol if you publish
+signed metadata. When it is configured, the SAML SingleLogoutService
+location in the metadata is now also based on it.
+
 
 8. Specific issues, features, and improvements fixed in this version
 
