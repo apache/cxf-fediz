@@ -202,6 +202,8 @@
                         <contextHandler implementation="org.eclipse.jetty.maven.plugin.JettyWebAppContext">
                             <war>${project.build.directory}/fediz-idp.war</war>
                             <contextPath>/fediz-idp</contextPath>
+                            <!-- Test-only REST API users, as the shipped users.properties defines none -->
+                            <extraClasspath>${project.build.directory}/test-classes/rest-users</extraClasspath>
                         </contextHandler>
                     </contextHandlers>
                 </configuration>

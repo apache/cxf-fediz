@@ -98,6 +98,14 @@ for consent). To restore the previous behaviour, set the
 "alwaysIncludeProfileClaims" property of the FedizSubjectCreator bean
 (the "subjectCreator" bean in data-manager.xml) to "true".
 
+* IdP: the IdP web application no longer ships with default users for the
+REST API. Previously WEB-INF/classes/users.properties defined "admin" and
+"user" with the password "password", and "admin" could change the IdP
+configuration via the REST API. Deployments that use the REST API with
+these users must now add their own users to users.properties, with a strong
+password stored hashed (e.g. "{bcrypt}..."). Users authenticated by the STS
+can still call the REST API, as before.
+
 
 8. Specific issues, features, and improvements fixed in this version
 
