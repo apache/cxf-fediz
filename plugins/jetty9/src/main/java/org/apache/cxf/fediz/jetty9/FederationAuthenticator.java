@@ -344,10 +344,11 @@ public class FederationAuthenticator extends LoginAuthenticator {
         }
         int read;
         byte[] buf = new byte[1024];
-        while ((read = inputStream.read(buf)) != -1) {
-            responseOutputStream.write(buf, 0, read);
+        try (InputStream in = inputStream) {
+            while ((read = in.read(buf)) != -1) {
+                responseOutputStream.write(buf, 0, read);
+            }
         }
-        inputStream.close();
         responseOutputStream.flush();
         return Authentication.SEND_SUCCESS;
     }
@@ -608,3 +609,4 @@ public class FederationAuthenticator extends LoginAuthenticator {
         }
     }
 }
+
