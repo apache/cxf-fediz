@@ -1009,6 +1009,44 @@ public class IdpTest {
     }
 
     @org.junit.jupiter.api.Test
+    public void testDestinationIsOnlyAPrefix() throws Exception {
+        OpenSAMLUtil.initSamlEngine();
+
+        // Create SAML AuthnRequest
+        String consumerURL = "https://localhost:" + getRpHttpsPort() + "/"
+            + getServletContextName() + "/secure/fedservlet";
+        AuthnRequest authnRequest =
+            new DefaultAuthnRequestBuilder().createAuthnRequest(
+                null, "urn:org:apache:cxf:fediz:fedizhelloworld", consumerURL
+            );
+        authnRequest.setDestination("https://localhost:" + getIdpHttpsPort() + "/fediz-idp");
+        signAuthnRequest(authnRequest);
+
+        String authnRequestEncoded = encodeAuthnRequest(authnRequest);
+
+        String relayState = UUID.randomUUID().toString();
+        String url = "https://localhost:" + getIdpHttpsPort() + "/fediz-idp/saml?"
+                + SSOConstants.RELAY_STATE + "=" + relayState
+                + "&" + SSOConstants.SAML_REQUEST + "=" + URLEncoder.encode(authnRequestEncoded, UTF_8.name());
+
+        final WebClient webClient = new WebClient();
+        webClient.getOptions().setUseInsecureSSL(true);
+        webClient.getCredentialsProvider().setCredentials(
+            new AuthScope("localhost", Integer.parseInt(getIdpHttpsPort())),
+            new UsernamePasswordCredentials(USER, PWD));
+
+        webClient.getOptions().setJavaScriptEnabled(false);
+        final HtmlPage idpPage = webClient.getPage(url);
+
+        org.opensaml.saml.saml2.core.Response samlResponse =
+            parseSAMLResponse(idpPage, relayState, consumerURL, authnRequest.getID());
+        String expected = "urn:oasis:names:tc:SAML:2.0:status:Requester";
+        Assertions.assertEquals(expected, samlResponse.getStatus().getStatusCode().getValue());
+
+        webClient.close();
+    }
+
+    @org.junit.jupiter.api.Test
     public void testMissingRelayState() throws Exception {
         OpenSAMLUtil.initSamlEngine();
 
