@@ -32,11 +32,14 @@
         http://www.springframework.org/schema/util 
         http://www.springframework.org/schema/util/spring-util.xsd">
 
-	<cxf:bus>
+    <!-- Only enable this for debugging, as it logs the messages with the client secrets, authorization codes
+         and tokens that they contain
+    <cxf:bus>
         <cxf:features>
             <cxf:logging/>
         </cxf:features>
     </cxf:bus>
+    -->
 		
     <import resource="data-manager.xml" />
     

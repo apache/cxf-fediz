@@ -187,6 +187,12 @@ than 2.7.1 are affected by CVE-2022-41853. The HSQLDB driver is not part of the
 IdP web application, so replace it in your container if you use HSQLDB. Make a
 backup of the database first.
 
+* OIDC: the messages sent to and from the OIDC service are no longer logged by
+default, as they contain client secrets, authorization codes and tokens. If you
+have your own copy of WEB-INF/applicationContext.xml, remove the <cxf:logging/>
+feature from it. Existing log files may contain these secrets, so restrict
+access to them or delete them, and consider resetting the client secrets.
+
 
 8. Specific issues, features, and improvements fixed in this version
 
