@@ -30,6 +30,8 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.Set;
 
+import javax.servlet.http.HttpServletRequest;
+
 import org.w3c.dom.Document;
 
 import org.apache.cxf.common.util.Base64Utility;
@@ -374,11 +376,35 @@ public class AuthnRequestParser {
         String destination = request.getDestination();
         LOG.debug("Validating destination: {}", destination);
 
-        String localAddr = WebUtils.getHttpServletRequest(context).getRequestURL().toString();
-        if (destination == null || !localAddr.startsWith(destination)) {
-            LOG.debug("The destination {} does not match the local address {}", destination, localAddr);
+        HttpServletRequest servletRequest = WebUtils.getHttpServletRequest(context);
+        if (!isValidDestination(destination, servletRequest)) {
+            LOG.debug("The destination {} does not match the local address {}", destination,
+                      servletRequest.getRequestURL());
             throw new ProcessingException(TYPE.BAD_REQUEST);
         }
+    }
+
+    /**
+     * The destination must be equal to either the URL of the current request, or a parent path of it within this
+     * web application. The latter is needed as a request that is sent to the entry point of the IdP (e.g. "/saml")
+     * is redirected to the login URL for the requested authentication type (e.g. "/saml/up"), where it is parsed.
+     */
+    static boolean isValidDestination(String destination, HttpServletRequest request) {
+        if (destination == null) {
+            return false;
+        }
+
+        String requestURL = request.getRequestURL().toString();
+        String serverURL = requestURL.substring(0, requestURL.length() - request.getRequestURI().length());
+        // Ignore any path parameters, e.g. ";jsessionid=..."
+        int pathParameters = requestURL.indexOf(';');
+        if (pathParameters >= 0) {
+            requestURL = requestURL.substring(0, pathParameters);
+        }
+
+        return destination.equals(requestURL)
+            || destination.startsWith(serverURL + request.getContextPath() + "/")
+                && requestURL.startsWith(destination + "/");
     }
 
     /**

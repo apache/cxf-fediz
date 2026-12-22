@@ -108,6 +108,14 @@ for consent). To restore the previous behaviour, set the
 "alwaysIncludeProfileClaims" property of the FedizSubjectCreator bean
 (the "subjectCreator" bean in data-manager.xml) to "true".
 
+* IdP: the "Destination" of a signed SAML AuthnRequest or LogoutRequest must
+now be equal to the URL of the IdP the request was sent to, i.e. the entry
+point (e.g. "https://host/fediz-idp/saml") or the login URL (e.g.
+"https://host/fediz-idp/saml/up"). Previously any prefix of the URL was
+accepted. Service providers that send another value, such as only the host
+name, the context path of the IdP or a URL with an additional trailing
+slash, must be changed to send one of these URLs.
+
 * IdP: the IdP web application no longer ships with default users for the
 REST API. Previously WEB-INF/classes/users.properties defined "admin" and
 "user" with the password "password", and "admin" could change the IdP
