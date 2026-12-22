@@ -37,6 +37,18 @@
         </constructor-arg>
     </bean>
 
+    <!-- By default, any caller with a trusted TLS client certificate may obtain a token on behalf of another
+         user. If users have trusted client certificates, restrict this to the IdP (and any other applications
+         that use OnBehalfOf/ActAs) by adding this list, with the subjects of their client certificates:
+
+    <util:list id="allowedDelegationSubjects">
+        <value>CN=idp.example.com,O=Example,C=IE</value>
+    </util:list>
+
+         and setting this property on both of the delegation handlers below:
+
+        <property name="allowedClientCertificateSubjects" ref="allowedDelegationSubjects" />
+    -->
     <util:list id="delegationHandlers">
         <bean id="samlDelegationHandler"
             class="org.apache.cxf.fediz.service.sts.FedizSAMLDelegationHandler" />

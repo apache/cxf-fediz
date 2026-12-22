@@ -18,7 +18,11 @@
  */
 package org.apache.cxf.fediz.service.sts;
 
+import java.io.InputStream;
+import java.io.StringReader;
+import java.security.KeyStore;
 import java.security.cert.Certificate;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -29,6 +33,7 @@ import org.w3c.dom.Element;
 
 import org.apache.cxf.helpers.DOMUtils;
 import org.apache.cxf.security.transport.TLSSessionInfo;
+import org.apache.cxf.staxutils.StaxUtils;
 import org.apache.cxf.sts.request.ReceivedToken;
 import org.apache.cxf.sts.request.ReceivedToken.STATE;
 import org.apache.cxf.sts.token.delegation.TokenDelegationParameters;
@@ -80,6 +85,86 @@ public class DelegationHandlerClientCertificateTest {
         // Rejected before the token is even looked at
         Assertions.assertFalse(
             handler.isDelegationAllowed(createParameters(new HashMap<>())).isDelegationAllowed());
+    }
+
+    @Test
+    public void testX509DelegationAllowedSubjects() throws Exception {
+        FedizX509DelegationHandler handler = new FedizX509DelegationHandler();
+        // Formatting differences must not matter
+        handler.setAllowedClientCertificateSubjects(Collections.singletonList("cn=LOCALHOST"));
+
+        Assertions.assertTrue(
+            handler.isDelegationAllowed(createParameters(createContext("idpcert"))).isDelegationAllowed());
+        Assertions.assertFalse(
+            handler.isDelegationAllowed(createParameters(createContext("alice"))).isDelegationAllowed());
+        // Only the certificate of the caller counts, not the rest of the chain
+        Assertions.assertFalse(
+            handler.isDelegationAllowed(createParameters(createContext("alice", "idpcert"))).isDelegationAllowed());
+        Assertions.assertFalse(
+            handler.isDelegationAllowed(createParameters(new HashMap<>())).isDelegationAllowed());
+
+        // The list also applies if a client certificate is not required otherwise
+        handler.setRequireClientCertificate(false);
+        Assertions.assertFalse(
+            handler.isDelegationAllowed(createParameters(new HashMap<>())).isDelegationAllowed());
+
+        // An empty list allows nobody
+        handler.setAllowedClientCertificateSubjects(Collections.emptyList());
+        Assertions.assertFalse(
+            handler.isDelegationAllowed(createParameters(createContext("idpcert"))).isDelegationAllowed());
+    }
+
+    @Test
+    public void testSAMLDelegationAllowedSubjects() throws Exception {
+        FedizSAMLDelegationHandler handler = new FedizSAMLDelegationHandler();
+        Assertions.assertTrue(
+            handler.isDelegationAllowed(createSAMLParameters(createContext("alice"))).isDelegationAllowed());
+
+        handler.setAllowedClientCertificateSubjects(Collections.singletonList("CN=localhost"));
+        Assertions.assertTrue(
+            handler.isDelegationAllowed(createSAMLParameters(createContext("idpcert"))).isDelegationAllowed());
+        Assertions.assertFalse(
+            handler.isDelegationAllowed(createSAMLParameters(createContext("alice"))).isDelegationAllowed());
+    }
+
+    @Test
+    public void testInvalidAllowedSubject() {
+        FedizX509DelegationHandler handler = new FedizX509DelegationHandler();
+        Assertions.assertThrows(IllegalArgumentException.class,
+            () -> handler.setAllowedClientCertificateSubjects(Collections.singletonList("not a DN")));
+    }
+
+    private static Map<String, Object> createContext(String... aliases) throws Exception {
+        KeyStore keyStore = KeyStore.getInstance("JKS");
+        try (InputStream in = DelegationHandlerClientCertificateTest.class.getResourceAsStream("/ststrust.jks")) {
+            keyStore.load(in, "storepass".toCharArray());
+        }
+        Certificate[] certificates = new Certificate[aliases.length];
+        for (int i = 0; i < aliases.length; i++) {
+            certificates[i] = keyStore.getCertificate(aliases[i]);
+            Assertions.assertNotNull(certificates[i]);
+        }
+        Map<String, Object> messageContext = new HashMap<>();
+        messageContext.put(TLSSessionInfo.class.getName(),
+            new TLSSessionInfo("TLS_AES_128_GCM_SHA256", null, certificates));
+        return messageContext;
+    }
+
+    private static TokenDelegationParameters createSAMLParameters(Map<String, Object> messageContext)
+        throws Exception {
+        String assertion = "<saml2:Assertion xmlns:saml2=\"urn:oasis:names:tc:SAML:2.0:assertion\" ID=\"_1\""
+            + " IssueInstant=\"2026-01-01T00:00:00Z\" Version=\"2.0\"><saml2:Issuer>sts</saml2:Issuer>"
+            + "<saml2:Subject><saml2:NameID>bob</saml2:NameID><saml2:SubjectConfirmation"
+            + " Method=\"urn:oasis:names:tc:SAML:2.0:cm:bearer\"/></saml2:Subject></saml2:Assertion>";
+        ReceivedToken token =
+            new ReceivedToken(StaxUtils.read(new StringReader(assertion)).getDocumentElement());
+        token.setState(STATE.VALID);
+        token.setPrincipal(new X500Principal("CN=bob"));
+
+        TokenDelegationParameters parameters = new TokenDelegationParameters();
+        parameters.setToken(token);
+        parameters.setMessageContext(messageContext);
+        return parameters;
     }
 
     private static TokenDelegationParameters createParameters(Map<String, Object> messageContext)
