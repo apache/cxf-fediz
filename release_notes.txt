@@ -44,12 +44,21 @@ Building the samples included in the binary distribution is easy. Change to
 the examples directory and follow the build instructions in the README.txt file 
 included with each sample.
 
-5. Replacing provided keystores
+5. Replacing provided keystores and users
 
 The sample keystores provided are fine for development and prototyping use
 but make sure to replace them for any production use, see
 see examples/samplekeys/HowToGenerateKeysREADME.html for key generation
 information.
+
+The IdP STS also comes with sample users with well-known passwords (alice, bob,
+ted and idp-user), which are defined in WEB-INF/data/passwords.xml and
+WEB-INF/data/userClaims.xml of the fediz-idp-sts web application. Anyone can
+log in to your applications with these users, so make sure to remove them for
+any production use. The "idp-user" is only needed if users log in to the IdP
+with a TLS client certificate. In this case, change its password in both
+passwords.xml and WEB-INF/config/security-clientcert-config.xml of the
+fediz-idp web application.
 
 6. Reporting Problems
 
