@@ -18,6 +18,7 @@
  */
 package org.apache.cxf.fediz.service.idp.beans.samlsso;
 
+import java.security.cert.X509Certificate;
 import java.util.Collections;
 import java.util.List;
 
@@ -32,6 +33,7 @@ import org.apache.cxf.fediz.service.idp.domain.Idp;
 import org.apache.cxf.fediz.service.idp.samlsso.SAML2CallbackHandler;
 import org.apache.cxf.fediz.service.idp.samlsso.SAML2PResponseComponentBuilder;
 import org.apache.cxf.fediz.service.idp.samlsso.SAMLAuthnRequest;
+import org.apache.cxf.fediz.service.idp.util.SamlSignatureUtils;
 import org.apache.cxf.fediz.service.idp.util.WebUtils;
 import org.apache.cxf.helpers.DOMUtils;
 import org.apache.wss4j.common.crypto.Crypto;
@@ -147,8 +149,10 @@ public class SamlResponseCreator extends AbstractSamlResponseCreator {
         SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
 
         Crypto issuerCrypto = CertsUtils.getCryptoFromCertificate(idp.getCertificate());
-        assertion.signAssertion(issuerCrypto.getDefaultX509Identifier(), idp.getCertificatePassword(),
-                                issuerCrypto, false);
+        X509Certificate issuerCert =
+            CertsUtils.getX509CertificateFromCrypto(issuerCrypto, issuerCrypto.getDefaultX509Identifier());
+        SamlSignatureUtils.signAssertion(assertion, issuerCrypto, issuerCert.getPublicKey(),
+                                         idp.getCertificatePassword(), getSignatureAlgorithm());
 
         return assertion.getSaml2();
     }

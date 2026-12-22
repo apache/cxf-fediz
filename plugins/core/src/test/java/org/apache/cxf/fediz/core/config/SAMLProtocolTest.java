@@ -38,7 +38,7 @@ public class SAMLProtocolTest {
 
         protocol.setSignRequest(true);
         Assertions.assertTrue(protocol.isSignRequest());
-        Assertions.assertEquals(SignatureDigestAlgorithm.RSA_SHA1, protocol.getSignRequestAlgorithm());
+        Assertions.assertEquals(SignatureDigestAlgorithm.RSA_SHA256, protocol.getSignRequestAlgorithm());
 
         protocol.setSignRequest(false);
         Assertions.assertFalse(protocol.isSignRequest());
@@ -48,12 +48,12 @@ public class SAMLProtocolTest {
     public void testSetSignRequestKeepsAlgorithm() {
         SamlProtocolType protocolType = new SamlProtocolType();
         SignRequestType signRequest = new SignRequestType();
-        signRequest.setAlgorithm(SignatureDigestAlgorithmType.RSA_SHA_256);
+        signRequest.setAlgorithm(SignatureDigestAlgorithmType.RSA_SHA_1);
         protocolType.setSignRequest(signRequest);
         SAMLProtocol protocol = new SAMLProtocol(protocolType);
 
         protocol.setSignRequest(true);
         Assertions.assertTrue(protocol.isSignRequest());
-        Assertions.assertEquals(SignatureDigestAlgorithm.RSA_SHA256, protocol.getSignRequestAlgorithm());
+        Assertions.assertEquals(SignatureDigestAlgorithm.RSA_SHA1, protocol.getSignRequestAlgorithm());
     }
 }

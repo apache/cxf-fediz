@@ -53,6 +53,7 @@ import org.apache.cxf.fediz.core.util.DOMUtils;
 import org.apache.cxf.fediz.service.idp.IdpConstants;
 import org.apache.cxf.fediz.service.idp.domain.Idp;
 import org.apache.cxf.fediz.service.idp.domain.TrustedIdp;
+import org.apache.cxf.fediz.service.idp.util.SamlSignatureUtils;
 import org.apache.cxf.fediz.service.idp.util.WebUtils;
 import org.apache.cxf.jaxrs.utils.ExceptionUtils;
 import org.apache.cxf.rs.security.saml.DeflateEncoderDecoder;
@@ -70,6 +71,7 @@ import org.apache.wss4j.common.crypto.Crypto;
 import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.common.saml.OpenSAMLUtil;
 import org.apache.wss4j.common.util.DOM2Writer;
+import org.apache.xml.security.algorithms.JCEMapper;
 import org.apache.xml.security.stax.impl.util.IDGenerator;
 import org.opensaml.core.xml.XMLObject;
 import org.opensaml.saml.saml2.core.AuthnRequest;
@@ -84,6 +86,13 @@ public class TrustedIdpSAMLProtocolHandler extends AbstractTrustedIdpProtocolHan
      * Whether to sign the request or not. The default is "true".
      */
     public static final String SIGN_REQUEST = "sign.request";
+
+    /**
+     * The signature algorithm (URI) to use in signing the request, e.g.
+     * "http://www.w3.org/2000/09/xmldsig#rsa-sha1" for an IdP that doesn't support SHA-256. It must match the type
+     * of the signing key of the IdP. The default is RSA-SHA256 for a RSA key, and ECDSA-SHA256 for an EC key.
+     */
+    public static final String SIGNATURE_ALGORITHM = "signature.algorithm";
 
     /**
      * Whether to require a KeyInfo or not when processing a (signed) Response. The default is "true".
@@ -156,7 +165,7 @@ public class TrustedIdpSAMLProtocolHandler extends AbstractTrustedIdpProtocolHan
             String wctx = context.getFlowScope().getString(IdpConstants.TRUSTED_IDP_CONTEXT);
             ub.queryParam(SSOConstants.RELAY_STATE, wctx);
             if (signRequest) {
-                signRequest(urlEncodedRequest, wctx, idp, ub);
+                signRequest(urlEncodedRequest, wctx, idp, getProperty(trustedIdp, SIGNATURE_ALGORITHM), ub);
             }
 
             // Store the Request ID
@@ -237,6 +246,7 @@ public class TrustedIdpSAMLProtocolHandler extends AbstractTrustedIdpProtocolHan
         String authnRequest,
         String relayState,
         Idp config,
+        String configuredAlgorithm,
         UriBuilder ub
     ) throws Exception {
         Crypto crypto = CertsUtils.getCryptoFromCertificate(config.getCertificate());
@@ -252,15 +262,13 @@ public class TrustedIdpSAMLProtocolHandler extends AbstractTrustedIdpProtocolHan
             throw new IllegalStateException("Invalid IdP configuration");
         }
 
-        String sigAlgo = SSOConstants.RSA_SHA1;
-        String pubKeyAlgo = cert.getPublicKey().getAlgorithm();
-        String jceSigAlgo = "SHA1withRSA";
-        LOG.debug("automatic sig algo detection: " + pubKeyAlgo);
-        if ("DSA".equalsIgnoreCase(pubKeyAlgo)) {
-            sigAlgo = SSOConstants.DSA_SHA1;
-            jceSigAlgo = "SHA1withDSA";
+        String sigAlgo = SamlSignatureUtils.getSignatureAlgorithm(cert.getPublicKey(), configuredAlgorithm);
+        LOG.debug("Using Signature algorithm {}", sigAlgo);
+        String jceSigAlgo = JCEMapper.translateURItoJCEID(sigAlgo);
+        if (jceSigAlgo == null) {
+            LOG.error("Unknown signature algorithm configured for the trusted IdP: {}", sigAlgo);
+            throw new IllegalStateException("Invalid IdP configuration");
         }
-        LOG.debug("Using Signature algorithm " + sigAlgo);
 
         ub.queryParam(SSOConstants.SIG_ALG, URLEncoder.encode(sigAlgo, "UTF-8"));
 

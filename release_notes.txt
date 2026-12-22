@@ -163,6 +163,18 @@ the exact audience to the configuration, for example:
 Only add audiences that belong to the application. A trailing slash is
 significant.
 
+* SAML SSO: SHA-256 is now used instead of SHA-1 by default to sign the
+assertions and LogoutResponses of the IdP, the requests that the IdP sends to a
+trusted SAML SSO IdP, and the requests of the RP plugins (when "signRequest" is
+enabled). SHA-1 signatures are still accepted. If the other party only
+supports SHA-1, it can be configured again:
+  - IdP, assertions and LogoutResponses: set the "signatureAlgorithm" property
+    of the SamlResponseCreator bean ("samlResponseCreator") to
+    "http://www.w3.org/2000/09/xmldsig#rsa-sha1".
+  - IdP, requests to a trusted IdP: set the "signature.algorithm" parameter of
+    the trusted IdP to the same value.
+  - RP plugins: <signRequest algorithm="RSA_SHA1">true</signRequest>
+
 
 8. Specific issues, features, and improvements fixed in this version
 
