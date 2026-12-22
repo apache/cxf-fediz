@@ -175,6 +175,18 @@ supports SHA-1, it can be configured again:
     the trusted IdP to the same value.
   - RP plugins: <signRequest algorithm="RSA_SHA1">true</signRequest>
 
+* Bouncy Castle and Guava have been updated to versions that contain security
+fixes (1.87 and 33.8.0-jre). The web applications and the binary distribution
+contain these versions. If you use the Fediz plugins as Maven dependencies, add
+the same versions of org.bouncycastle:bcprov-jdk18on, bcpkix-jdk18on,
+bcutil-jdk18on and com.google.guava:guava to the "dependencyManagement" section
+of your own project, as otherwise Maven selects the older versions.
+
+* IdP: Fediz is now built and tested with HSQLDB 2.7.4, as earlier versions
+than 2.7.1 are affected by CVE-2022-41853. The HSQLDB driver is not part of the
+IdP web application, so replace it in your container if you use HSQLDB. Make a
+backup of the database first.
+
 
 8. Specific issues, features, and improvements fixed in this version
 
