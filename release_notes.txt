@@ -103,8 +103,16 @@ REST API. Previously WEB-INF/classes/users.properties defined "admin" and
 "user" with the password "password", and "admin" could change the IdP
 configuration via the REST API. Deployments that use the REST API with
 these users must now add their own users to users.properties, with a strong
-password stored hashed (e.g. "{bcrypt}..."). Users authenticated by the STS
-can still call the REST API, as before.
+password stored hashed (e.g. "{bcrypt}...").
+
+* IdP: the REST API now requires the "ROLE_ADMIN" or "ROLE_USER" role.
+Previously any user who could authenticate to the STS could read the IdP
+configuration, including the "certificatePassword" of the IdP and the
+client secrets of trusted IdPs. REST API clients that use an ordinary STS
+user must now use an account in users.properties. Note that "ROLE_USER"
+accounts can still read these secrets. If you have defined custom roles for
+the REST API, add them to the access rule in
+WEB-INF/config/security-rs-config.xml.
 
 
 8. Specific issues, features, and improvements fixed in this version

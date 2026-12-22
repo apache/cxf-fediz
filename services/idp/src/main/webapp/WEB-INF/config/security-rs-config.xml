@@ -34,7 +34,9 @@
         <security:csrf disabled="true"/>
         <security:custom-filter after="CHANNEL_FILTER" ref="stsUPPortFilter" />
         <security:custom-filter after="SERVLET_API_SUPPORT_FILTER" ref="entitlementsEnricher" />
-        <security:intercept-url pattern="/services/rs/**" access="isAuthenticated()" />
+        <!-- Users authenticated by the STS only have ROLE_IDP_LOGIN by default, and must not be able to read the
+             IdP configuration. Add any custom roles that should be able to access the REST API here. -->
+        <security:intercept-url pattern="/services/rs/**" access="hasAnyAuthority('ROLE_ADMIN', 'ROLE_USER')" />
         <security:http-basic />
 
         <security:headers>

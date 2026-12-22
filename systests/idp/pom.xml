@@ -175,6 +175,7 @@
                                     <directory>${basedir}/src/test/resources/realma</directory>
                                     <includes>
                                         <include>entities-realma.xml</include>
+                                        <include>users.properties</include>
                                     </includes>
                                     <filtering>true</filtering>
                                 </resource>
