@@ -1406,8 +1406,8 @@ public class IdpTest {
     public void testSwagger() throws Exception {
         String url = "https://localhost:" + getIdpHttpsPort() + "/fediz-idp/services/rs/swagger.json";
 
-        String user = "alice";
-        String password = "ecila";
+        String user = "admin";
+        String password = "password";
 
         final WebClient webClient = new WebClient();
         webClient.getOptions().setUseInsecureSSL(true);
@@ -1422,6 +1422,28 @@ public class IdpTest {
         Assertions.assertTrue(json.contains("Claims"));
 
         webClient.close();
+    }
+
+    // A user who can authenticate to the STS must not be able to read the IdP configuration
+    @org.junit.jupiter.api.Test
+    public void testRestApiAccess() throws Exception {
+        for (String path : new String[] {"idps", "trusted-idps", "applications", "claims", "swagger.json"}) {
+            Assertions.assertEquals(403, getRestStatus(path, "alice", "ecila"), path);
+            Assertions.assertEquals(401, getRestStatus(path, "alice", "wrong"), path);
+            Assertions.assertEquals(200, getRestStatus(path, "user", "password"), path);
+            Assertions.assertEquals(200, getRestStatus(path, "admin", "password"), path);
+        }
+    }
+
+    private int getRestStatus(String path, String user, String password) throws Exception {
+        String url = "https://localhost:" + getIdpHttpsPort() + "/fediz-idp/services/rs/" + path;
+        try (WebClient webClient = new WebClient()) {
+            webClient.getOptions().setUseInsecureSSL(true);
+            webClient.getOptions().setThrowExceptionOnFailingStatusCode(false);
+            String token = Base64.getEncoder().encodeToString((user + ":" + password).getBytes());
+            webClient.addRequestHeader("Authorization", "Basic " + token);
+            return webClient.getPage(url).getWebResponse().getStatusCode();
+        }
     }
 
 }

@@ -49,7 +49,7 @@
     <security:http pattern="/services/rs/**" use-expressions="true" authentication-manager-ref="restAuthenticationManager">
         <security:custom-filter after="CHANNEL_FILTER" ref="stsPortFilter" />
         <security:custom-filter after="SERVLET_API_SUPPORT_FILTER" ref="entitlementsEnricher" />
-        <security:intercept-url pattern="/services/rs/**" access="isAuthenticated()"/>
+        <security:intercept-url pattern="/services/rs/**" access="hasAnyAuthority('ROLE_ADMIN', 'ROLE_USER')"/>
         <security:http-basic />
     </security:http>
 
