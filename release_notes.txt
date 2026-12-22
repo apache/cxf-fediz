@@ -132,6 +132,15 @@ accounts can still read these secrets. If you have defined custom roles for
 the REST API, add them to the access rule in
 WEB-INF/config/security-rs-config.xml.
 
+* IdP: the hostname in the TLS certificate of the servers that the IdP connects
+to (the STS and trusted OpenId Connect and Facebook IdPs) is now verified.
+Previously any certificate issued by a CA in idp-ssl-trust.jks was accepted
+for any host. The STS (or trusted IdP) certificate must therefore be issued
+for the host name that is used in the URL configured in the IdP. If it can't
+be reissued, the check can be disabled again by setting disableCNCheck="true"
+on the tlsClientParameters in WEB-INF/classes/cxf-tls.xml, but this is not
+recommended.
+
 * Plugins: the audience of a received token must now be exactly equal to one
 of the configured "audienceUris". Previously it was enough for it to start
 with a configured value, so a token issued for "https://host/app2" was also

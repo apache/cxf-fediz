@@ -32,8 +32,7 @@
         http://cxf.apache.org/schemas/configuration/security.xsd">
 
     <http:conduit name="*.http-conduit">
-        <http:tlsClientParameters
-            disableCNCheck="true">
+        <http:tlsClientParameters>
             <sec:trustManagers>
                 <sec:keyStore type="jks" password="ispass" resource="idp-ssl-trust.jks" />
             </sec:trustManagers>
