@@ -59,7 +59,7 @@
     </contextConfig>
     <contextConfig name="/fedizhelloworldspring">
 		<audienceUris>
-			<audienceItem>urn:org:apache:cxf:fediz:fedizhelloworld</audienceItem>
+			<audienceItem>urn:org:apache:cxf:fediz:fedizhelloworldspring</audienceItem>
 		</audienceUris>
 		<certificateStores>
 			<trustManager>
@@ -95,7 +95,7 @@
 	</contextConfig>
 	<contextConfig name="/fedizhelloworldspringnoreqvalidation">
 		<audienceUris>
-			<audienceItem>urn:org:apache:cxf:fediz:fedizhelloworld</audienceItem>
+			<audienceItem>urn:org:apache:cxf:fediz:fedizhelloworldspring</audienceItem>
 		</audienceUris>
 		<certificateStores>
 			<trustManager>

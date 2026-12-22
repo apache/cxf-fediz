@@ -50,6 +50,36 @@ public class AudienceUtilsTest {
             Collections.singletonList(AUDIENCE), null));
     }
 
+    /**
+     * An audience that only starts with a configured audience URI belongs to another application
+     */
+    @Test
+    public void testAudienceWithConfiguredPrefix() {
+        assertNotAccepted(AUDIENCE + "2", AUDIENCE);
+        assertNotAccepted(AUDIENCE + ":realm-B", AUDIENCE);
+        assertNotAccepted("https://localhost/app2", "https://localhost/app");
+        assertNotAccepted("https://localhost/app/other", "https://localhost/app");
+        assertNotAccepted("https://localhost.example.com", "https://localhost");
+    }
+
+    @Test
+    public void testAudienceTrailingSlashIsSignificant() {
+        assertNotAccepted("https://localhost/app/", "https://localhost/app");
+        assertNotAccepted("https://localhost/app", "https://localhost/app/");
+    }
+
+    @Test
+    public void testEmptyConfiguredAudienceMatchesNothing() {
+        assertNotAccepted(AUDIENCE, "");
+    }
+
+    private static void assertNotAccepted(String audience, String configuredAudience) {
+        Assertions.assertFalse(AudienceUtils.matchesAudienceURIs(audience,
+            Collections.singletonList(configuredAudience)));
+        Assertions.assertFalse(AudienceUtils.validateAudienceRestrictions(audience,
+            Collections.singletonList(configuredAudience), null));
+    }
+
     @Test
     public void testMissingAudienceWithConfiguredAudiences() {
         Assertions.assertFalse(

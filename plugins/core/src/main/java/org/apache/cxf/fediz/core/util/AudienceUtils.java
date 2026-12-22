@@ -38,7 +38,7 @@ public final class AudienceUtils {
     /**
      * Validate the AudienceRestriction of a received security token (e.g. SAML) against the configured list
      * of audience URIs. A token without an audience is only accepted if no audience URIs are configured, and
-     * a token with an audience is only accepted if it matches one of the configured audience URIs.
+     * a token with an audience is only accepted if it is equal to one of the configured audience URIs.
      *
      * @param audience the audience of the received token (may be null)
      * @param audienceURIs the configured audience URIs
@@ -59,6 +59,7 @@ public final class AudienceUtils {
             if (!validAudience) {
                 LOG.warn("Token AudienceRestriction [{}] doesn't match with specified list of URIs.", audience);
                 LOG.debug("Authenticated URIs are: {}", audienceURIs);
+                logPrefixMatch(audience, audienceURIs);
             }
 
             if (LOG.isDebugEnabled() && requestURL != null && requestURL.indexOf(audience) == -1) {
@@ -69,22 +70,31 @@ public final class AudienceUtils {
     }
 
     /**
-     * Check whether a single audience value matches one of the configured audience URIs.
+     * Check whether a single audience value is equal to one of the configured audience URIs. The values must
+     * match exactly: a prefix match would accept a token that was issued for another application, for example
+     * "https://host/app2" where "https://host/app" is configured.
      *
-     * @param audience the audience value (must not be null)
+     * @param audience the audience value
      * @param audienceURIs the configured audience URIs
-     * @return true if the audience matches one of the configured audience URIs
+     * @return true if the audience is equal to one of the configured audience URIs
      */
     public static boolean matchesAudienceURIs(String audience, List<String> audienceURIs) {
-        if (audience == null || audienceURIs == null) {
-            return false;
-        }
+        return audience != null && audienceURIs != null && audienceURIs.contains(audience);
+    }
+
+    /**
+     * Earlier releases accepted an audience that only started with a configured audience URI. Log how to fix
+     * the configuration if it relied on this.
+     */
+    private static void logPrefixMatch(String audience, List<String> audienceURIs) {
         for (String a : audienceURIs) {
-            if (a != null && audience.startsWith(a)) {
-                return true;
+            if (a != null && !a.isEmpty() && audience.startsWith(a)) {
+                LOG.warn("Token audience [{}] starts with the configured audience URI [{}], but an exact match is "
+                         + "required. If the audience is valid for this application, add it to the audienceUris.",
+                         audience, a);
+                return;
             }
         }
-        return false;
     }
 
 }

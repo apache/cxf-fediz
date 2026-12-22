@@ -114,6 +114,19 @@ accounts can still read these secrets. If you have defined custom roles for
 the REST API, add them to the access rule in
 WEB-INF/config/security-rs-config.xml.
 
+* Plugins: the audience of a received token must now be exactly equal to one
+of the configured "audienceUris". Previously it was enough for it to start
+with a configured value, so a token issued for "https://host/app2" was also
+accepted by an application configured with "https://host/app". If sign-in is
+now refused with a "but an exact match is required" warning in the log, add
+the exact audience to the configuration, for example:
+<audienceUris>
+    <audienceItem>urn:org:apache:cxf:fediz:fedizhelloworld</audienceItem>
+    <audienceItem>urn:org:apache:cxf:fediz:fedizhelloworldspring</audienceItem>
+</audienceUris>
+Only add audiences that belong to the application. A trailing slash is
+significant.
+
 
 8. Specific issues, features, and improvements fixed in this version
 
