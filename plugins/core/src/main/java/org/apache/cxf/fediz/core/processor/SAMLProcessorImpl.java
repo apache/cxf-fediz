@@ -562,8 +562,8 @@ public class SAMLProcessorImpl extends AbstractFedizProcessor {
             throw new ProcessingException("Failed to Sign Request");
         }
 
-        String sigAlgo = WSConstants.RSA_SHA1;
-        String jceSigAlgo = "SHA1withRSA";
+        final String sigAlgo;
+        final String jceSigAlgo;
         LOG.debug("automatic sig algo detection: " + privateKey.getAlgorithm());
         if ("DSA".equalsIgnoreCase(privateKey.getAlgorithm())) {
             sigAlgo = WSConstants.DSA;

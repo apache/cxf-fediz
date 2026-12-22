@@ -30,6 +30,7 @@ import org.apache.cxf.common.util.Base64Utility;
 import org.apache.cxf.fediz.core.util.CertsUtils;
 import org.apache.cxf.fediz.service.idp.domain.Idp;
 import org.apache.cxf.fediz.service.idp.samlsso.SAML2PResponseComponentBuilder;
+import org.apache.cxf.fediz.service.idp.util.SamlSignatureUtils;
 import org.apache.cxf.helpers.DOMUtils;
 import org.apache.cxf.rs.security.saml.DeflateEncoderDecoder;
 import org.apache.wss4j.common.crypto.Crypto;
@@ -55,6 +56,7 @@ abstract class AbstractSamlResponseCreator {
     private boolean signLogoutResponse = true;
     private boolean supportDeflateEncoding;
     private boolean useRealmForIssuer;
+    private String signatureAlgorithm;
 
     protected Element createLogoutResponse(Idp idp, String statusValue,
                                            String destination, String requestID) throws Exception {
@@ -95,14 +97,8 @@ abstract class AbstractSamlResponseCreator {
                                               + issuerKeyName});
         }
 
-        String sigAlgo = SignatureConstants.ALGO_ID_SIGNATURE_RSA_SHA1;
-        String pubKeyAlgo = issuerCerts[0].getPublicKey().getAlgorithm();
-        LOG.debug("automatic sig algo detection: {}", pubKeyAlgo);
-        if ("DSA".equalsIgnoreCase(pubKeyAlgo)) {
-            sigAlgo = SignatureConstants.ALGO_ID_SIGNATURE_DSA;
-        } else if ("EC".equalsIgnoreCase(pubKeyAlgo)) {
-            sigAlgo = SignatureConstants.ALGO_ID_SIGNATURE_ECDSA_SHA1;
-        }
+        String sigAlgo =
+            SamlSignatureUtils.getSignatureAlgorithm(issuerCerts[0].getPublicKey(), signatureAlgorithm);
         LOG.debug("Using Signature algorithm {}", sigAlgo);
         PrivateKey privateKey;
         try {
@@ -137,10 +133,9 @@ abstract class AbstractSamlResponseCreator {
         }
 
         signableObject.setSignature(signature);
-        String digestAlg = SignatureConstants.ALGO_ID_DIGEST_SHA1;
         SAMLObjectContentReference contentRef =
             (SAMLObjectContentReference)signature.getContentReferences().get(0);
-        contentRef.setDigestAlgorithm(digestAlg);
+        contentRef.setDigestAlgorithm(SamlSignatureUtils.getDigestAlgorithm(sigAlgo));
         signableObject.releaseDOM();
         signableObject.releaseChildrenDOM(true);
     }
@@ -173,5 +168,18 @@ abstract class AbstractSamlResponseCreator {
 
     public void setUseRealmForIssuer(boolean useRealmForIssuer) {
         this.useRealmForIssuer = useRealmForIssuer;
+    }
+
+    public String getSignatureAlgorithm() {
+        return signatureAlgorithm;
+    }
+
+    /**
+     * Set the signature algorithm (URI) used to sign the assertion and the LogoutResponse, e.g.
+     * "http://www.w3.org/2000/09/xmldsig#rsa-sha1" for service providers that don't support SHA-256. It must match
+     * the type of the signing key of the IdP. If not set, SHA-256 is used with RSA and EC keys.
+     */
+    public void setSignatureAlgorithm(String signatureAlgorithm) {
+        this.signatureAlgorithm = signatureAlgorithm;
     }
 }

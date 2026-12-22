@@ -24,6 +24,7 @@ import java.io.UnsupportedEncodingException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.Date;
@@ -36,6 +37,7 @@ import org.apache.cxf.fediz.core.util.CertsUtils;
 import org.apache.cxf.fediz.service.idp.IdpConstants;
 import org.apache.cxf.fediz.service.idp.domain.Idp;
 import org.apache.cxf.fediz.service.idp.domain.TrustedIdp;
+import org.apache.cxf.fediz.service.idp.util.SamlSignatureUtils;
 import org.apache.cxf.jaxrs.json.basic.JsonMapObject;
 import org.apache.wss4j.common.crypto.Crypto;
 import org.apache.wss4j.common.saml.SAMLCallback;
@@ -155,8 +157,8 @@ public abstract class AbstractTrustedIdpOAuth2ProtocolHandler extends AbstractTr
         SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
 
         Crypto crypto = CertsUtils.getCryptoFromCertificate(idp.getCertificate());
-        assertion.signAssertion(crypto.getDefaultX509Identifier(), idp.getCertificatePassword(),
-                                crypto, false);
+        X509Certificate cert = CertsUtils.getX509CertificateFromCrypto(crypto, crypto.getDefaultX509Identifier());
+        SamlSignatureUtils.signAssertion(assertion, crypto, cert.getPublicKey(), idp.getCertificatePassword(), null);
 
         return assertion;
     }

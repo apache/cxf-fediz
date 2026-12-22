@@ -66,7 +66,7 @@ public class SAMLProtocol extends Protocol {
             return SignatureDigestAlgorithm.fromValue(getSAMLProtocol().getSignRequest().getAlgorithm().value());
         }
         
-        return SignatureDigestAlgorithm.RSA_SHA1;
+        return SignatureDigestAlgorithm.RSA_SHA256;
     }
 
     public void setSignRequest(boolean signRequest) {

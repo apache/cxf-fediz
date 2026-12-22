@@ -205,13 +205,13 @@ public class SAMLRequestTest {
         String signatureAlg =
                 redirectionURL.substring(redirectionURL.indexOf("SigAlg=") + "SigAlg=".length(),
                         redirectionURL.indexOf('&', redirectionURL.indexOf("SigAlg=")));
-        Assertions.assertEquals(WSConstants.RSA_SHA1, URLDecoder.decode(signatureAlg, "UTF-8"));
+        Assertions.assertEquals(WSConstants.RSA_SHA256, URLDecoder.decode(signatureAlg, "UTF-8"));
     }
 
     @org.junit.jupiter.api.Test
-    public void testSignedSAMLAuthnRequestSHA256() throws Exception {
+    public void testSignedSAMLAuthnRequestSHA1() throws Exception {
         // Mock up a Request
-        FedizContext config = getFederationConfigurator().getFedizContext("SIGNED_ROOT_SHA256");
+        FedizContext config = getFederationConfigurator().getFedizContext("SIGNED_ROOT_SHA1");
 
         HttpServletRequest req = EasyMock.createMock(HttpServletRequest.class);
         EasyMock.expect(req.getRequestURL()).andReturn(new StringBuffer(TEST_REQUEST_URL)).times(1, 2);
@@ -229,7 +229,7 @@ public class SAMLRequestTest {
         String signatureAlg =
                 redirectionURL.substring(redirectionURL.indexOf("SigAlg=") + "SigAlg=".length(),
                         redirectionURL.indexOf('&', redirectionURL.indexOf("SigAlg=")));
-        Assertions.assertEquals(WSConstants.RSA_SHA256, URLDecoder.decode(signatureAlg, "UTF-8"));
+        Assertions.assertEquals(WSConstants.RSA_SHA1, URLDecoder.decode(signatureAlg, "UTF-8"));
     }
 
     @org.junit.jupiter.api.Test
