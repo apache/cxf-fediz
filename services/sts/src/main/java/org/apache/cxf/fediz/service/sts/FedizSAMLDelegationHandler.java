@@ -25,8 +25,6 @@ import org.apache.cxf.sts.request.ReceivedToken;
 import org.apache.cxf.sts.token.delegation.TokenDelegationParameters;
 import org.apache.cxf.sts.token.delegation.TokenDelegationResponse;
 import org.apache.wss4j.common.saml.SamlAssertionWrapper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * The SAML TokenDelegationHandler implementation. It disallows ActAs or OnBehalfOf for
@@ -38,9 +36,7 @@ import org.slf4j.LoggerFactory;
 public class FedizSAMLDelegationHandler
     extends org.apache.cxf.sts.token.delegation.SAMLDelegationHandler {
 
-    private static final Logger LOG = LoggerFactory.getLogger(FedizSAMLDelegationHandler.class);
-
-    private boolean requireClientCertificate = true;
+    private final DelegationCallerPolicy callerPolicy = new DelegationCallerPolicy();
 
     @Override
     public boolean canHandleToken(ReceivedToken delegateTarget) {
@@ -48,9 +44,7 @@ public class FedizSAMLDelegationHandler
     }
     @Override
     public TokenDelegationResponse isDelegationAllowed(TokenDelegationParameters tokenParameters) {
-        if (requireClientCertificate
-            && !DelegationUtils.isCallerAuthenticatedWithClientCertificate(tokenParameters)) {
-            LOG.debug("Delegation is not allowed, as the caller did not authenticate with a TLS client certificate");
+        if (!callerPolicy.isCallerAllowed(tokenParameters)) {
             TokenDelegationResponse response = new TokenDelegationResponse();
             response.setToken(tokenParameters.getToken());
             return response;
@@ -63,7 +57,7 @@ public class FedizSAMLDelegationHandler
     }
 
     public boolean isRequireClientCertificate() {
-        return requireClientCertificate;
+        return callerPolicy.isRequireClientCertificate();
     }
 
     /**
@@ -72,7 +66,18 @@ public class FedizSAMLDelegationHandler
      * (e.g. with a username/password or Kerberos) to exchange another user's token for a new token.
      */
     public void setRequireClientCertificate(boolean requireClientCertificate) {
-        this.requireClientCertificate = requireClientCertificate;
+        callerPolicy.setRequireClientCertificate(requireClientCertificate);
+    }
+
+    /**
+     * The subject distinguished names of the TLS client certificates that may use delegation, e.g. the
+     * one of the IdP. If it is set, all other callers are rejected, whatever the value of
+     * "requireClientCertificate". By default it is not set, and any caller with a TLS client certificate
+     * that is trusted by the container may use delegation. It should be set if users also have trusted
+     * client certificates.
+     */
+    public void setAllowedClientCertificateSubjects(List<String> allowedClientCertificateSubjects) {
+        callerPolicy.setAllowedClientCertificateSubjects(allowedClientCertificateSubjects);
     }
 
 }

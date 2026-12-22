@@ -72,6 +72,16 @@ FedizSAMLDelegationHandler and FedizX509DelegationHandler beans in
 fediz-sts.xml. This allows any user who can authenticate to the STS to
 obtain a token on behalf of another user, so it is not recommended.
 
+* IdP STS: the FedizSAMLDelegationHandler and FedizX509DelegationHandler beans
+in fediz-sts.xml have a new optional property,
+"allowedClientCertificateSubjects", which lists the subjects of the TLS client
+certificates that may use OnBehalfOf/ActAs delegation. If it is not set, any
+caller with a trusted client certificate can obtain a token on behalf of
+another user, and the STS logs a warning. If users have client certificates
+that are trusted by the STS, set this property on both beans to the subjects
+of the IdP and of any other applications that use delegation. These subjects
+must not be shared with the certificates of users.
+
 * CXF plugin: FedizRedirectBindingFilter now only reads the body of a POST
 when it is a form post (application/x-www-form-urlencoded), and puts the
 body back afterwards, so that authenticated POSTs reach the application

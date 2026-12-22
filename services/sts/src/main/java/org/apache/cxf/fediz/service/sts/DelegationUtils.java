@@ -19,7 +19,13 @@
 package org.apache.cxf.fediz.service.sts;
 
 import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+
+import javax.security.auth.x500.X500Principal;
 
 import org.apache.cxf.security.transport.TLSSessionInfo;
 import org.apache.cxf.sts.token.delegation.TokenDelegationParameters;
@@ -38,15 +44,45 @@ final class DelegationUtils {
      * username/password or Kerberos) could exchange another user's token for a new token.
      */
     static boolean isCallerAuthenticatedWithClientCertificate(TokenDelegationParameters tokenParameters) {
+        return getCallerCertificate(tokenParameters) != null;
+    }
+
+    /**
+     * Whether the subject of the TLS client certificate of the caller is one of the given subjects.
+     */
+    static boolean isCallerSubjectAllowed(TokenDelegationParameters tokenParameters,
+                                          Set<X500Principal> allowedSubjects) {
+        Certificate certificate = getCallerCertificate(tokenParameters);
+        return certificate instanceof X509Certificate
+            && allowedSubjects.contains(((X509Certificate)certificate).getSubjectX500Principal());
+    }
+
+    /**
+     * Parse the subject DNs, so that they are compared independently of case and whitespace.
+     * @throws IllegalArgumentException if a subject is not a valid distinguished name
+     */
+    static Set<X500Principal> parseSubjects(List<String> subjects) {
+        if (subjects == null) {
+            return null;
+        }
+        Set<X500Principal> principals = new HashSet<>();
+        for (String subject : subjects) {
+            principals.add(new X500Principal(subject));
+        }
+        return principals;
+    }
+
+    private static Certificate getCallerCertificate(TokenDelegationParameters tokenParameters) {
         Map<String, Object> messageContext = tokenParameters.getMessageContext();
         if (messageContext == null) {
-            return false;
+            return null;
         }
         Object tlsInfo = messageContext.get(TLSSessionInfo.class.getName());
         if (!(tlsInfo instanceof TLSSessionInfo)) {
-            return false;
+            return null;
         }
         Certificate[] peerCertificates = ((TLSSessionInfo)tlsInfo).getPeerCertificates();
-        return peerCertificates != null && peerCertificates.length > 0;
+        // The first certificate is the one of the caller, any others are its issuers
+        return peerCertificates != null && peerCertificates.length > 0 ? peerCertificates[0] : null;
     }
 }

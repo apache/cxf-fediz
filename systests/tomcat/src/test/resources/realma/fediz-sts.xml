@@ -37,11 +37,20 @@
         </constructor-arg>
     </bean>
 
+    <!-- The subject of the TLS client certificate of the IdP -->
+    <util:list id="allowedDelegationSubjects">
+        <value>CN=localhost</value>
+    </util:list>
+
     <util:list id="delegationHandlers">
         <bean id="samlDelegationHandler"
-            class="org.apache.cxf.fediz.service.sts.FedizSAMLDelegationHandler" />
+            class="org.apache.cxf.fediz.service.sts.FedizSAMLDelegationHandler">
+            <property name="allowedClientCertificateSubjects" ref="allowedDelegationSubjects" />
+        </bean>
         <bean id="x509DelegationHandler"
-            class="org.apache.cxf.fediz.service.sts.FedizX509DelegationHandler" />
+            class="org.apache.cxf.fediz.service.sts.FedizX509DelegationHandler">
+            <property name="allowedClientCertificateSubjects" ref="allowedDelegationSubjects" />
+        </bean>
     </util:list>
 
     <bean id="transportSTSProviderBean"
