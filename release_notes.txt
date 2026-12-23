@@ -170,6 +170,13 @@ of WSS4J. Tokens with a longer lifetime are still accepted, but only for that
 long after they are issued. This also applies to the tokens that the IdP
 receives from a trusted WS-Federation IdP.
 
+* IdP: the audience of a token from a trusted WS-Federation IdP must now be
+equal to the realm of the Fediz IdP, which is sent to the trusted IdP as the
+"wtrealm" parameter. Tokens for another audience, or without an audience, are
+refused. If sign-in through a trusted IdP now fails with a "was not issued for
+this IdP" warning in the log, configure the trusted IdP to issue its tokens for
+the realm that is given in the warning.
+
 * SAML SSO: SHA-256 is now used instead of SHA-1 by default to sign the
 assertions and LogoutResponses of the IdP, the requests that the IdP sends to a
 trusted SAML SSO IdP, and the requests of the RP plugins (when "signRequest" is

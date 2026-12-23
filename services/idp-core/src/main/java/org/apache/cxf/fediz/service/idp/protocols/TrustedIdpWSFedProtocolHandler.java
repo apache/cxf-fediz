@@ -46,6 +46,7 @@ import org.apache.cxf.fediz.core.processor.FederationProcessorImpl;
 import org.apache.cxf.fediz.core.processor.FedizProcessor;
 import org.apache.cxf.fediz.core.processor.FedizRequest;
 import org.apache.cxf.fediz.core.processor.FedizResponse;
+import org.apache.cxf.fediz.core.util.AudienceUtils;
 import org.apache.cxf.fediz.core.util.CertsUtils;
 import org.apache.cxf.fediz.service.idp.IdpConstants;
 import org.apache.cxf.fediz.service.idp.domain.Idp;
@@ -157,6 +158,15 @@ public class TrustedIdpWSFedProtocolHandler extends AbstractTrustedIdpProtocolHa
             FedizResponse wfResp = wfProc.processRequest(wfReq, fedContext);
 
             fedContext.close();
+
+            // The processor leaves this check to the caller. Without it, a token that the trusted IdP issued for
+            // another application could be used to sign in here
+            if (!AudienceUtils.validateAudienceRestrictions(wfResp.getAudience(), fedContext.getAudienceUris(),
+                                                            null)) {
+                LOG.warn("The token of the trusted IdP '{}' was not issued for this IdP. Expected audience: '{}'",
+                         trustedIdp.getRealm(), idp.getRealm());
+                throw new IllegalStateException("The token of the trusted IdP was not issued for this IdP");
+            }
 
             Element e = wfResp.getToken();
 
