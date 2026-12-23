@@ -28,10 +28,13 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import javax.security.auth.callback.CallbackHandler;
 import javax.security.auth.callback.UnsupportedCallbackException;
@@ -83,6 +86,7 @@ import org.joda.time.DateTime;
 import org.joda.time.DateTimeZone;
 import org.opensaml.saml.common.SAMLObjectContentReference;
 import org.opensaml.saml.common.SignableSAMLObject;
+import org.opensaml.saml.saml2.core.Assertion;
 import org.opensaml.saml.saml2.core.LogoutResponse;
 import org.opensaml.saml.saml2.core.Response;
 import org.opensaml.saml.saml2.core.Status;
@@ -973,6 +977,82 @@ public class SAMLResponseTest {
     }
 
     /**
+     * If the token itself has no expiry, SessionNotOnOrAfter must not shorten the time the token is kept in the
+     * replay cache, as the token can be valid for longer
+     */
+    @org.junit.jupiter.api.Test
+    public void testReplayCacheIgnoresSessionNotOnOrAfter() throws Exception {
+        DateTime sessionExpires = new DateTime(DateTimeZone.UTC).plusMinutes(1).withMillisOfSecond(0);
+        AtomicReference<Instant> replayCacheExpires = new AtomicReference<>(Instant.EPOCH);
+        FedizProcessor wfProc = new SAMLProcessorImpl() {
+            @Override
+            protected void testForReplayAttack(String tokenId, FedizContext config, Instant expires)
+                throws ProcessingException {
+                replayCacheExpires.set(expires);
+                super.testForReplayAttack(tokenId, config, expires);
+            }
+        };
+        FedizResponse wfRes = processAssertion(wfProc, assertion -> {
+            assertion.getConditions().setNotBefore(null);
+            assertion.getConditions().setNotOnOrAfter(null);
+            assertion.getAuthnStatements().get(0).setSessionNotOnOrAfter(sessionExpires);
+        });
+
+        Assertions.assertEquals(sessionExpires.toDate().toInstant(), wfRes.getTokenExpires());
+        Assertions.assertNull(replayCacheExpires.get());
+    }
+
+    /**
+     * The replay cache keeps a token for 12 hours at most, so an older token must not be accepted
+     */
+    @org.junit.jupiter.api.Test
+    public void validateLongLivedToken() throws Exception {
+        FedizResponse wfRes = processAssertion(new SAMLProcessorImpl(), assertion -> setValidity(assertion, 11));
+        Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+
+        try {
+            processAssertion(new SAMLProcessorImpl(), assertion -> setValidity(assertion, 12));
+            fail("Failure expected on a token that the replay cache could have forgotten");
+        } catch (ProcessingException ex) {
+            Assertions.assertEquals(TYPE.TOKEN_EXPIRED, ex.getType());
+        }
+    }
+
+    private static void setValidity(Assertion assertion, int issuedHoursAgo) {
+        DateTime issued = new DateTime().minusHours(issuedHoursAgo);
+        assertion.setIssueInstant(issued);
+        assertion.getConditions().setNotBefore(issued);
+        assertion.getConditions().setNotOnOrAfter(new DateTime().plusDays(7));
+    }
+
+    private FedizResponse processAssertion(FedizProcessor wfProc, Consumer<Assertion> modifier) throws Exception {
+        FedizContext config = getFederationConfigurator().getFedizContext("ROOT");
+        String requestId = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+        String relayState = URLEncoder.encode(UUID.randomUUID().toString(), "UTF-8");
+
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setAlsoAddAuthnStatement(true);
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_IDP_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+
+        HttpServletRequest req = EasyMock.createMock(HttpServletRequest.class);
+        EasyMock.expect(req.getRequestURL()).andReturn(new StringBuffer(TEST_REQUEST_URL));
+        EasyMock.expect(req.getRemoteAddr()).andReturn(TEST_CLIENT_ADDRESS);
+        EasyMock.replay(req);
+
+        FedizRequest wfReq = new FedizRequest();
+        wfReq.setResponseToken(createSamlResponseStr(callbackHandler, requestId, modifier));
+        wfReq.setState(relayState);
+        wfReq.setRequest(req);
+        wfReq.setRequestState(new RequestState(TEST_REQUEST_URL, TEST_IDP_ISSUER, requestId, TEST_REQUEST_URL,
+                                               (String)config.getProtocol().getIssuer(), null, relayState,
+                                               System.currentTimeMillis()));
+        return wfProc.processRequest(wfReq, config);
+    }
+
+    /**
      * Validate SAML 2 token which includes the role attribute with 2 values
      * The configured subject of the trusted issuer doesn't match with
      * the issuer of the SAML token
@@ -1816,6 +1896,11 @@ public class SAMLResponseTest {
 
     private String createSamlResponseStr(AbstractSAMLCallbackHandler saml2CallbackHandler,
                                          String requestId) throws Exception {
+        return createSamlResponseStr(saml2CallbackHandler, requestId, assertion -> { });
+    }
+
+    private String createSamlResponseStr(AbstractSAMLCallbackHandler saml2CallbackHandler, String requestId,
+                                         Consumer<Assertion> modifier) throws Exception {
         ConditionsBean cp = new ConditionsBean();
         AudienceRestrictionBean audienceRestriction = new AudienceRestrictionBean();
         audienceRestriction.getAudienceURIs().add(TEST_REQUEST_URL);
@@ -1833,6 +1918,7 @@ public class SAMLResponseTest {
         SAMLCallback samlCallback = new SAMLCallback();
         SAMLUtil.doSAMLCallback(saml2CallbackHandler, samlCallback);
         SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
+        modifier.accept(assertion.getSaml2());
 
         Element response = createSamlResponse(assertion, "mystskey", true, requestId);
         return encodeResponse(response);

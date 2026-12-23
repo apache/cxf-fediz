@@ -504,6 +504,78 @@ public class FederationResponseTest {
         }
     }
 
+    /**
+     * If the token itself has no expiry, the (unsigned) RSTR Lifetime must not shorten the time the token is kept in
+     * the replay cache: it could be removed to use the token again
+     */
+    @org.junit.jupiter.api.Test
+    public void validateShortRSTRLifetimeTokenWithoutExpiry() throws Exception {
+        Instant lifetimeExpires = Instant.now().plusSeconds(60).truncatedTo(ChronoUnit.SECONDS);
+        String rstr = createSamlToken(createAssertion(new DateTime(), null), "mystskey", true,
+            createRSTR("<wsu:Expires>" + lifetimeExpires + "</wsu:Expires>"));
+
+        RecordingFederationProcessor wfProc = new RecordingFederationProcessor();
+        FedizResponse wfRes = wfProc.processRequest(createSigninRequest(rstr), getRootContext());
+
+        Assertions.assertEquals(lifetimeExpires, wfRes.getTokenExpires());
+        Assertions.assertNull(wfProc.getReplayCacheExpires());
+    }
+
+    /**
+     * The replay cache keeps a token for 12 hours at most, so an older token must not be accepted
+     */
+    @org.junit.jupiter.api.Test
+    public void validateLongLivedToken() throws Exception {
+        DateTime now = new DateTime();
+        DateTime expires = now.plusDays(7);
+
+        // A token with a long lifetime can be used
+        for (DateTime issued : new DateTime[] {now, now.minusHours(11)}) {
+            String rstr = createSamlToken(createAssertion(issued, expires), "mystskey", true);
+            FedizResponse wfRes =
+                new FederationProcessorImpl().processRequest(createSigninRequest(rstr), getRootContext());
+            Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+        }
+
+        String rstr = createSamlToken(createAssertion(now.minusHours(12), expires), "mystskey", true);
+        try {
+            new FederationProcessorImpl().processRequest(createSigninRequest(rstr), getRootContext());
+            fail("Failure expected on a token that the replay cache could have forgotten");
+        } catch (ProcessingException ex) {
+            Assertions.assertEquals(TYPE.TOKEN_EXPIRED, ex.getType());
+        }
+
+        // It doesn't matter if replayed tokens are not detected
+        FedizContext context = getRootContext();
+        context.setDetectReplayedTokens(false);
+        FedizResponse wfRes = new FederationProcessorImpl().processRequest(createSigninRequest(rstr), context);
+        Assertions.assertEquals(TEST_USER, wfRes.getUsername(), "Principal name wrong");
+        configurator = null;
+    }
+
+    private SamlAssertionWrapper createAssertion(DateTime issued, DateTime expires) throws Exception {
+        SAML2CallbackHandler callbackHandler = new SAML2CallbackHandler();
+        callbackHandler.setStatement(SAML2CallbackHandler.Statement.ATTR);
+        callbackHandler.setConfirmationMethod(SAML2Constants.CONF_BEARER);
+        callbackHandler.setIssuer(TEST_RSTR_ISSUER);
+        callbackHandler.setSubjectName(TEST_USER);
+        if (expires != null) {
+            ConditionsBean cp = new ConditionsBean();
+            cp.setNotBefore(issued);
+            cp.setNotAfter(expires);
+            callbackHandler.setConditions(cp);
+        }
+
+        SAMLCallback samlCallback = new SAMLCallback();
+        SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
+        SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
+        assertion.getSaml2().setIssueInstant(issued);
+        if (expires == null) {
+            assertion.getSaml2().setConditions(null);
+        }
+        return assertion;
+    }
+
     private String createSamlTokenWithLifetime(Instant created, Instant expires) throws Exception {
         return createSamlTokenWithLifetime(
             "<wsu:Created>" + created.truncatedTo(ChronoUnit.SECONDS) + "</wsu:Created>"
@@ -526,8 +598,11 @@ public class FederationResponseTest {
         SAMLUtil.doSAMLCallback(callbackHandler, samlCallback);
         SamlAssertionWrapper assertion = new SamlAssertionWrapper(samlCallback);
 
-        String rstrMsg =
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        return createSamlToken(assertion, "mystskey", true, createRSTR(lifetimeContent));
+    }
+
+    private static String createRSTR(String lifetimeContent) {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
             + "<RequestSecurityTokenResponse "
             +   "xmlns=\"http://docs.oasis-open.org/ws-sx/ws-trust/200512\" "
             +   "xmlns:wsu=\"" + WSConstants.WSU_NS + "\">"
@@ -535,7 +610,6 @@ public class FederationResponseTest {
             +   "<RequestedSecurityToken>"
             +   "</RequestedSecurityToken>"
             + "</RequestSecurityTokenResponse>";
-        return createSamlToken(assertion, "mystskey", true, rstrMsg);
     }
 
     private static Instant getAssertionExpiry(String rstr) throws Exception {

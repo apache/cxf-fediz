@@ -163,6 +163,13 @@ the exact audience to the configuration, for example:
 Only add audiences that belong to the application. A trailing slash is
 significant.
 
+* Plugins: a SAML token that was issued longer ago than the token replay cache
+can remember is now refused, as Fediz can't detect whether it was used before.
+This is 12 hours with the default cache, and 1 hour with the MemoryReplayCache
+of WSS4J. Tokens with a longer lifetime are still accepted, but only for that
+long after they are issued. This also applies to the tokens that the IdP
+receives from a trusted WS-Federation IdP.
+
 * SAML SSO: SHA-256 is now used instead of SHA-1 by default to sign the
 assertions and LogoutResponses of the IdP, the requests that the IdP sends to a
 trusted SAML SSO IdP, and the requests of the RP plugins (when "signRequest" is
