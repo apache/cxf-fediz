@@ -45,6 +45,14 @@
                             }
                         %>
                         <%
+                            if (data.getClientCodeChallengeMethod() != null) {
+                        %>
+                        <input type="hidden" name="code_challenge_method"
+                               value="<%= StringEscapeUtils.escapeHtml4(data.getClientCodeChallengeMethod()) %>"/>
+                        <%
+                            }
+                        %>
+                        <%
                             if (data.getNonce() != null) {
                         %>       
                         <input type="hidden" name="nonce"

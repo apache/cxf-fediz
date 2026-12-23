@@ -175,6 +175,17 @@ supports SHA-1, it can be configured again:
     the trusted IdP to the same value.
   - RP plugins: <signRequest algorithm="RSA_SHA1">true</signRequest>
 
+* OIDC: PKCE (RFC 7636) now works with the "S256" code challenge method.
+Previously the method was ignored and the challenge was always handled as
+"plain", so correct "S256" requests failed. PKCE is still optional, and clients
+that use "plain" or no PKCE are not affected. A client that sends the unhashed
+code verifier as an "S256" challenge, or an unknown code challenge method, is
+now refused. If you have your own copies of WEB-INF/applicationContext.xml and
+WEB-INF/views/oAuthAuthorizationData.jsp, add the "authorizationCodeHandler"
+bean and the "code_challenge_method" field to them. To require PKCE for public
+clients, which is recommended if all of them support it, set the
+"expectCodeVerifierForPublicClients" property of that bean to "true".
+
 * Bouncy Castle and Guava have been updated to versions that contain security
 fixes (1.87 and 33.8.0-jre). The web applications and the binary distribution
 contain these versions. If you use the Fediz plugins as Maven dependencies, add

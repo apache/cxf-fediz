@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.KeyStore;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -101,6 +102,10 @@ abstract class AbstractOIDCTest {
     private static final String LOGOUT_MSG = "logout";
 
     private static final String HOME_REALM = "urn:org:apache:cxf:fediz:idp:realm-A";
+
+    // The example of RFC 7636, appendix B
+    private static final String CODE_VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    private static final String CODE_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
     private static Tomcat idpServer;
     private static Tomcat rpServer;
@@ -469,6 +474,64 @@ abstract class AbstractOIDCTest {
 
         // Check the IdToken
         validateIdToken(getIdToken(json), clientId);
+    }
+
+    @org.junit.jupiter.api.Test
+    public void testPKCEWithS256() throws Exception {
+        final String authorizationCode =
+            loginAndGetAuthorizationCode(pkceAuthorizationUrl("openid", CODE_CHALLENGE, "S256"), "alice", "ecila");
+        validateIdToken(getIdToken(getTokenJson(authorizationCode, publicClientId, null, CODE_VERIFIER)),
+            publicClientId);
+    }
+
+    // The code challenge method must not get lost in the consent form
+    @org.junit.jupiter.api.Test
+    public void testPKCEWithS256AndConsent() throws Exception {
+        final String authorizationCode;
+        try (WebClient webClient = setupWebClientIDP("alice", "ecila")) {
+            final HtmlPage confirmationPage =
+                login(pkceAuthorizationUrl("openid refreshToken", CODE_CHALLENGE, "S256"), webClient);
+            final HtmlForm form = confirmationPage.getForms().get(0);
+            authorizationCode = form.getButtonByName("oauthDecision").click().getWebResponse().getContentAsString();
+        }
+        validateIdToken(getIdToken(getTokenJson(authorizationCode, publicClientId, null, CODE_VERIFIER)),
+            publicClientId);
+    }
+
+    @org.junit.jupiter.api.Test
+    public void testPKCEWithPlain() throws Exception {
+        // "plain" is the default if there is no code challenge method (RFC 7636, section 4.3)
+        for (String method : new String[] {"plain", null}) {
+            final String authorizationCode =
+                loginAndGetAuthorizationCode(pkceAuthorizationUrl("openid", CODE_VERIFIER, method), "alice", "ecila");
+            validateIdToken(getIdToken(getTokenJson(authorizationCode, publicClientId, null, CODE_VERIFIER)),
+                publicClientId);
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    public void testPKCEWithWrongCodeVerifier() throws Exception {
+        // A wrong code verifier, the code challenge itself, and no code verifier
+        for (String codeVerifier : new String[] {CODE_VERIFIER + "x", CODE_CHALLENGE, null}) {
+            final String authorizationCode =
+                loginAndGetAuthorizationCode(pkceAuthorizationUrl("openid", CODE_CHALLENGE, "S256"), "alice", "ecila");
+            try {
+                getTokenJson(authorizationCode, publicClientId, null, codeVerifier);
+                fail("Failure expected with the code verifier " + codeVerifier);
+            } catch (FailingHttpStatusCodeException ex) {
+                assertEquals(Status.BAD_REQUEST.getStatusCode(), ex.getStatusCode());
+            }
+        }
+    }
+
+    private UriBuilder pkceAuthorizationUrl(String scope, String codeChallenge, String method) throws IOException {
+        final UriBuilder authorizationUrl = oidcEndpointBuilder("/idp/authorize")
+            .queryParam("client_id", publicClientId)
+            .queryParam("response_type", "code")
+            .queryParam("scope", scope)
+            .queryParam("redirect_uri", REDIRECT_URL)
+            .queryParam("code_challenge", codeChallenge);
+        return method == null ? authorizationUrl : authorizationUrl.queryParam("code_challenge_method", method);
     }
 
     @org.junit.jupiter.api.Test
@@ -1131,13 +1194,22 @@ abstract class AbstractOIDCTest {
 
     private Map<String, Object> getTokenJson(String authorizationCode, String clientId, String clientSecret)
         throws IOException {
+        return getTokenJson(authorizationCode, clientId, clientSecret, null);
+    }
+
+    private Map<String, Object> getTokenJson(String authorizationCode, String clientId, String clientSecret,
+        String codeVerifier) throws IOException {
         try (WebClient webClient = setupWebClientRP(clientId, clientSecret)) {
             WebRequest request = new WebRequest(oidcEndpoint("/oauth2/token"), HttpMethod.POST);
 
-            request.setRequestParameters(Arrays.asList(
+            final List<NameValuePair> parameters = new ArrayList<>(Arrays.asList(
                 new NameValuePair("client_id", clientId),
                 new NameValuePair("grant_type", "authorization_code"),
                 new NameValuePair("code", authorizationCode)));
+            if (codeVerifier != null) {
+                parameters.add(new NameValuePair("code_verifier", codeVerifier));
+            }
+            request.setRequestParameters(parameters);
 
             return new JsonMapObjectReaderWriter().fromJson(
                 webClient.getPage(request).getWebResponse().getContentAsString());
