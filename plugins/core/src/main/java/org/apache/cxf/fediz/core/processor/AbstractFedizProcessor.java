@@ -22,6 +22,7 @@ package org.apache.cxf.fediz.core.processor;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -86,6 +87,11 @@ public abstract class AbstractFedizProcessor implements FedizProcessor {
         return wtRealm;
     }
 
+    /**
+     * Check that the token was not used before, and remember it.
+     * @param expires when the (signed) token expires, or null if it has no expiry. In that case it is remembered for
+     * as long as the replay cache allows it.
+     */
     protected void testForReplayAttack(String tokenId, FedizContext config, Instant expires)
         throws ProcessingException {
         // Check whether token already used for signin
@@ -100,8 +106,11 @@ public abstract class AbstractFedizProcessor implements FedizProcessor {
                     throw new ProcessingException("Replay attack with token id: "
                             + tokenId, TYPE.TOKEN_REPLAY);
                 }
+                Duration maxTTL = replayCache.getMaxTTL();
                 if (expires != null) {
                     replayCache.add(tokenId, expires);
+                } else if (maxTTL != null) {
+                    replayCache.add(tokenId, Instant.now().plus(maxTTL));
                 } else {
                     replayCache.add(tokenId);
                 }

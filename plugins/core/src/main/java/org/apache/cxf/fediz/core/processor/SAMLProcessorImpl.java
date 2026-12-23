@@ -212,12 +212,14 @@ public class SAMLProcessorImpl extends AbstractFedizProcessor {
             throw new ProcessingException(TYPE.BAD_REQUEST);
         }
 
-        // Check whether token already used for signin
+        // Check whether token already used for signin. SessionNotOnOrAfter only limits the session, and not
+        // how long the token is valid, so it must not be used here
+        testForReplayAttack(validatorResponse.getUniqueTokenId(), config, validatorResponse.getExpires());
+
         Instant expires = validatorResponse.getExpires();
         if (expires == null) {
             expires = ssoValidatorResponse.getSessionNotOnOrAfter();
         }
-        testForReplayAttack(validatorResponse.getUniqueTokenId(), config, expires);
 
         List<Claim> claims = validatorResponse.getClaims();
 

@@ -25,6 +25,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -262,6 +263,8 @@ public class SAMLTokenValidator implements TokenValidator {
                 LOG.warn("Assertion fails holder-of-key requirements");
                 throw new ProcessingException(TYPE.ISSUER_NOT_TRUSTED);
             }
+
+            checkReplayDetectable(assertion, config);
 
             String audience = null;
             List<Claim> claims;
@@ -617,6 +620,34 @@ public class SAMLTokenValidator implements TokenValidator {
             }
         }
         return result;
+    }
+
+    /**
+     * The replay cache only remembers a token for a limited time, even if the token is valid for longer. So don't
+     * accept a token that was issued before that time, as it could have been used and forgotten since.
+     */
+    private void checkReplayDetectable(SamlAssertionWrapper assertion, FedizContext config)
+        throws ProcessingException {
+        if (!config.isDetectReplayedTokens()) {
+            return;
+        }
+        Duration maxTTL = config.getTokenReplayCache().getMaxTTL();
+        if (maxTTL == null) {
+            return;
+        }
+        final DateTime issueInstant;
+        if (assertion.getSamlVersion().equals(SAMLVersion.VERSION_20)) {
+            issueInstant = assertion.getSaml2().getIssueInstant();
+        } else {
+            issueInstant = assertion.getSaml1().getIssueInstant();
+        }
+        // A token is accepted up to the clock skew before it is issued
+        Instant oldestFirstUse =
+            Instant.now().minus(maxTTL).plusSeconds(config.getMaximumClockSkew().longValue());
+        if (issueInstant == null || !issueInstant.toDate().toInstant().isAfter(oldestFirstUse)) {
+            LOG.warn("Security token was issued too long ago to detect whether it was used before");
+            throw new ProcessingException(TYPE.TOKEN_EXPIRED);
+        }
     }
 
     private Instant getExpires(SamlAssertionWrapper assertion) {
