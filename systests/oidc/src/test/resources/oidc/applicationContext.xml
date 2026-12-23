@@ -240,8 +240,19 @@
         <property name="dataProvider" ref="oauthProvider"/>
     </bean>
 
+    <!-- PKCE (RFC 7636) support for the authorization code grant -->
+    <bean id="authorizationCodeHandler" class="org.apache.cxf.rs.security.oauth2.grants.code.AuthorizationCodeGrantHandler">
+        <property name="dataProvider" ref="oauthProvider"/>
+        <property name="codeVerifierTransformers">
+            <list>
+                <bean class="org.apache.cxf.rs.security.oauth2.grants.code.DigestCodeVerifier"/>
+                <bean class="org.apache.cxf.rs.security.oauth2.grants.code.PlainCodeVerifier"/>
+            </list>
+        </property>
+    </bean>
     <util:list id="grantHandlers">
         <ref bean="refreshTokenHandler"/>
+        <ref bean="authorizationCodeHandler"/>
         <!-- Add more custom grant handlers as needed -->
         <ref bean="clientCredsHandler"/>
     </util:list>

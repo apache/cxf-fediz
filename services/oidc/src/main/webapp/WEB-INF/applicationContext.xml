@@ -211,8 +211,23 @@
     <bean id="refreshTokenHandler" class="org.apache.cxf.rs.security.oauth2.grants.refresh.RefreshTokenGrantHandler">
         <property name="dataProvider" ref="oauthProvider"/>
     </bean>
+    <!-- PKCE (RFC 7636) support for the authorization code grant -->
+    <bean id="authorizationCodeHandler" class="org.apache.cxf.rs.security.oauth2.grants.code.AuthorizationCodeGrantHandler">
+        <property name="dataProvider" ref="oauthProvider"/>
+        <property name="codeVerifierTransformers">
+            <list>
+                <bean class="org.apache.cxf.rs.security.oauth2.grants.code.DigestCodeVerifier"/>
+                <bean class="org.apache.cxf.rs.security.oauth2.grants.code.PlainCodeVerifier"/>
+            </list>
+        </property>
+        <!-- Uncomment this to require PKCE for public clients. It is recommended if all of the public clients
+             support PKCE, as the others can no longer get a token.
+        <property name="expectCodeVerifierForPublicClients" value="true"/>
+        -->
+    </bean>
     <util:list id="grantHandlers">
         <ref bean="refreshTokenHandler"/>
+        <ref bean="authorizationCodeHandler"/>
         <!-- Add more custom grant handlers as needed -->
     </util:list>
     <!-- Access Token service -->
